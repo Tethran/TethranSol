@@ -9,14 +9,6 @@ import { defineConfig, type Plugin } from "vite";
 import tsConfigPaths from "vite-tsconfig-paths";
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
-const WALLET_SSR = [
-  "@solana/wallet-adapter-base",
-  "@solana/wallet-adapter-react",
-  "@solana/wallet-adapter-react-ui",
-  "@solana/wallet-adapter-phantom",
-  "@solana/wallet-adapter-solflare",
-];
-
 const bufferEsm = path.resolve(rootDir, "src/buffer-esm.ts");
 const bufferBundled = path.resolve(rootDir, "src/buffer-bundled.js");
 
@@ -68,7 +60,8 @@ export default defineConfig(({ command }) => ({
       "@demo": path.resolve(rootDir, "../lib/demo/index.ts"),
     },
   },
-  ssr: { external: WALLET_SSR },
+  // Bundle wallet-adapter into the SSR graph so the Vercel function does not
+  // need those packages at runtime. Externalizing them caused ERR_MODULE_NOT_FOUND.
   optimizeDeps: { include: ["buffer"] },
   server: { port: 3000, strictPort: true, host: "localhost", watch: { ignored: ["**/e2e-artifacts/**"] } },
   preview: { port: 3000, strictPort: true, host: "localhost" },
@@ -76,7 +69,7 @@ export default defineConfig(({ command }) => ({
     clientBufferShim(),
     tsConfigPaths(),
     tanstackStart({ router: { codeSplittingOptions: { defaultBehavior: [] } } }),
-    ...(command === "build" ? [nitro({ preset: process.env["VERCEL"] ? "vercel" : "node-server", rollupConfig: { external: [/^@solana\/wallet-adapter/, /^@reown\//, /^@coinbase\//, /^@walletconnect\//, /^@x402\//] } } as never)] : []),
+    ...(command === "build" ? [nitro({ preset: process.env["VERCEL"] ? "vercel" : "node-server", rollupConfig: { external: [/^@reown\//, /^@coinbase\//, /^@walletconnect\//, /^@x402\//] } } as never)] : []),
     viteReact(),
     tailwindcss(),
   ],
