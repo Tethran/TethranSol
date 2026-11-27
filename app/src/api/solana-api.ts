@@ -5,6 +5,7 @@ import {
   fetchConfig,
   fetchMilestone,
   fetchReceipt,
+  fetchReceiptsByProvider,
   mintTestUsdc,
   createAndFund,
   approve as onchainApprove,
@@ -12,6 +13,7 @@ import {
   castDecision,
   release as onchainRelease,
   refund as onchainRefund,
+  submitDelivery as onchainSubmitDelivery,
   tokenBalance,
   usdToBase,
   baseToUsd,
@@ -22,6 +24,9 @@ import {
   buildTransferWithMemo,
   sendSigned,
   isPubkey,
+  bytesToHex,
+  isMilestoneHex,
+  hexToBytes,
 } from "@escrow";
 import { buildPayActionUrl, dialToUrl } from "@actions";
 import { activeOffRampProvider, findBank, isNuban, type CashOutQuote } from "@offramp";
@@ -34,6 +39,8 @@ import { findMilestone, loadContracts, loadDemoKeys, newId, patchMilestone, rand
 import { getConfig, readSession, requireWallet } from "@/solana/session";
 import { appPublicOrigin, envSettlement } from "@/solana/env";
 import { demoKeypair, type Via } from "./wallet";
+import { badgeScore } from "@market";
+import { demoAction, enterDemo, isDemoActive, readDemo } from "@/solana/demo";
 
 export const PROVIDER_ID = "prov-demo";
 export const EARNINGS_ID = "tethran_earnings";
@@ -43,9 +50,14 @@ export const WALLET_USERS = [
 ] as const;
 export type WalletUser = (typeof WALLET_USERS)[number]["role"];
 
-const chainStatus = (state: unknown): MilestoneStatus | null => {
+const chainStatus = (state: unknown, deliveredAt?: { toNumber?: () => number } | number | null): MilestoneStatus | null => {
   if (!state || typeof state !== "object") return null;
-  if ("funded" in state) return "Funded";
+  if ("funded" in state) {
+    const ts = deliveredAt && typeof deliveredAt === "object" && typeof deliveredAt.toNumber === "function"
+      ? deliveredAt.toNumber()
+      : Number(deliveredAt ?? 0);
+    return ts > 0 ? "In review" : "Funded";
+  }
   if ("approved" in state) return "Approved";
   if ("disputed" in state) return "Disputed";
   if ("released" in state) return "Paid out";
@@ -98,7 +110,7 @@ async function statusesFor(cs: StoredContract[]): Promise<Map<string, MilestoneS
   const map = new Map<string, MilestoneStatus | null>();
   await Promise.all(cs.flatMap((c) => c.milestones.map(async (m) => {
     const acc = await fetchMilestone(program, m.milestoneId);
-    map.set(m.id, chainStatus(acc?.state ?? null));
+    map.set(m.id, chainStatus(acc?.state ?? null, acc?.deliveredAt ?? null));
   })));
   return map;
 }
@@ -143,9 +155,11 @@ export const api = {
     if (!hit) return null;
     const { program } = readSession();
     const acc = await fetchMilestone(program, hit.milestone.milestoneId);
-    const st = chainStatus(acc?.state ?? null);
+    const st = chainStatus(acc?.state ?? null, acc?.deliveredAt ?? null);
+    const row = screenMilestone(hit.contract, hit.milestone, st);
+    if (hit.milestone.deliveryCheck) row.deliveryCheck = hit.milestone.deliveryCheck;
     return {
-      milestone: screenMilestone(hit.contract, hit.milestone, st),
+      milestone: row,
       contract: screenContract(hit.contract, new Map([[hit.milestone.id, st]])),
       proposal: null as Proposal | null,
       history: [] as Proposal[],
@@ -155,8 +169,23 @@ export const api = {
   setMilestoneStatus: async (id: string, status: MilestoneStatus) => {
     const hit = findMilestone(id);
     if (!hit) throw new ApiError("NOT_FOUND", "Milestone not found.");
+    const hex = bytesToHex(hit.milestone.milestoneId);
+    if (isDemoActive()) {
+      if (status === "Approved") {
+        const r = await demoAction({ action: "approve", milestoneId: hex });
+        patchMilestone(id, { approveTx: r.tx });
+        return { tx: r.tx, explorer: r.explorer };
+      }
+      if (status === "Disputed") {
+        const role = readDemo().role === "provider" ? "provider" : "client";
+        const r = await demoAction({ action: "dispute", role, milestoneId: hex });
+        patchMilestone(id, { disputeTx: r.tx });
+        return { tx: r.tx, explorer: r.explorer };
+      }
+      throw new ApiError("UNSUPPORTED", "Only approve or dispute can be done here.");
+    }
     const { session, wallet } = requireWallet();
-    if (!samePubkey(wallet.publicKey.toBase58(), hit.contract.client)) {
+    if (!samePubkey(wallet.publicKey.toBase58(), hit.contract.client) && status === "Approved") {
       throw new ApiError("NOT_THE_CLIENT", "Only the client's wallet can approve or dispute.");
     }
     if (status === "Approved") {
@@ -205,11 +234,17 @@ export const api = {
   payInvoice: async (id: string, _method = "connected") => {
     const hit = findMilestone(id);
     if (!hit) throw new ApiError("NOT_FOUND", "Invoice not found.");
+    const timeout = hit.milestone.timeout || Math.floor(Date.now() / 1000) + 7 * 24 * 3600;
+    const hex = bytesToHex(hit.milestone.milestoneId);
+    if (isDemoActive()) {
+      const r = await demoAction({ action: "fund", milestoneId: hex, amountUsd: hit.milestone.amountUsd, timeoutUnix: timeout });
+      patchMilestone(id, { fundTx: r.tx });
+      return { simulated: false, tx: r.tx, explorer: r.explorer };
+    }
     const { session, wallet } = requireWallet();
     if (!samePubkey(wallet.publicKey.toBase58(), hit.contract.client)) {
       throw new ApiError("NOT_THE_CLIENT", "Only the client's wallet can fund this milestone.");
     }
-    const timeout = hit.milestone.timeout || Math.floor(Date.now() / 1000) + 7 * 24 * 3600;
     const sig = await createAndFund(session.program, wallet.publicKey, {
       milestoneId: hit.milestone.milestoneId,
       provider: new PublicKey(hit.contract.provider),
@@ -235,12 +270,18 @@ export const api = {
     return out;
   },
   getReceipt: async (id: string): Promise<Receipt | null> => {
-    const hit = findMilestone(id);
-    if (!hit) return null;
     const { program, cfg } = readSession();
-    const rec = await fetchReceipt(program, hit.milestone.milestoneId);
+    const hit = findMilestone(id);
+    if (hit) {
+      const rec = await fetchReceipt(program, hit.milestone.milestoneId);
+      if (!rec) return null;
+      return receiptFrom(hit.contract, hit.milestone, rec, cfg.cluster, hit.milestone.releaseTx);
+    }
+    if (!isMilestoneHex(id)) return null;
+    const rec = await fetchReceipt(program, hexToBytes(id));
     if (!rec) return null;
-    return receiptFrom(hit.contract, hit.milestone, rec, cfg.cluster);
+    const ms = await fetchMilestone(program, hexToBytes(id));
+    return receiptFromChain(id, rec, ms, cfg.cluster);
   },
   verifyReceipt: async (id: string) => {
     const r = await api.getReceipt(id);
@@ -270,6 +311,10 @@ export const api = {
   },
 
   getTestUsdt: async (address: string) => {
+    if (isDemoActive()) {
+      const r = await demoAction({ action: "mint", amountUsd: 100, role: readDemo().role });
+      return { tx_hash: r.tx, note: "100 test USDC minted to the demo wallet.", explorer: r.explorer };
+    }
     const { session, wallet } = requireWallet();
     const sig = await mintTestUsdc(session.program, wallet.publicKey, new PublicKey(address), usdToBase(100));
     return { tx_hash: sig, note: `100 test USDC minted on ${session.cfg.cluster}.`, explorer: explorerTx(sig, session.cfg.cluster, session.cfg.rpcUrl) };
@@ -379,11 +424,16 @@ export const api = {
     arbiterAddress?: string;
     providerName?: string;
   }, _via: Via = "wallet") => {
-    const { wallet } = requireWallet();
+    const demo = isDemoActive() ? readDemo() : null;
+    const walletAddr = demo?.identities?.client ?? requireWallet().wallet.publicKey.toBase58();
     const { isPubkey, parsePubkey } = await import("@escrow");
     const { generateDemoKeys } = await import("@/solana/store");
     let providerAddr = (input.providerAddress ?? "").trim();
     let arbiterAddr = (input.arbiterAddress ?? "").trim();
+    if (demo?.identities) {
+      if (!providerAddr) providerAddr = demo.identities.provider;
+      if (!arbiterAddr) arbiterAddr = demo.identities.arbiter;
+    }
     if (!providerAddr || !arbiterAddr) {
       const keys = generateDemoKeys();
       if (!providerAddr) providerAddr = keys.provider;
@@ -398,7 +448,7 @@ export const api = {
       providerName: input.providerName ?? "Freelancer",
       clientName: input.clientName,
       clientEmail: input.clientEmail,
-      client: wallet.publicKey.toBase58(),
+      client: walletAddr,
       provider: providerAddr,
       arbiter: arbiterAddr,
       country: input.country,
@@ -431,6 +481,11 @@ export const api = {
   demoSettle: async (milestoneId: string) => {
     const hit = findMilestone(milestoneId);
     if (!hit) throw new ApiError("NOT_FOUND", "Milestone not found.");
+    if (isDemoActive()) {
+      const r = await demoAction({ action: "release", milestoneId: bytesToHex(hit.milestone.milestoneId) });
+      patchMilestone(milestoneId, { releaseTx: r.tx });
+      return { tx: r.tx, explorer: r.explorer };
+    }
     const { session, wallet } = requireWallet();
     const onchain = await fetchConfig(session.program);
     const sig = await onchainRelease(session.program, wallet.publicKey, new PublicKey(hit.contract.provider), onchain.feeRecipient, hit.milestone.milestoneId);
@@ -497,6 +552,11 @@ export const api = {
   refundMilestone: async (id: string) => {
     const hit = findMilestone(id);
     if (!hit) throw new ApiError("NOT_FOUND", "Milestone not found.");
+    if (isDemoActive()) {
+      const r = await demoAction({ action: "refund", milestoneId: bytesToHex(hit.milestone.milestoneId) });
+      patchMilestone(id, { refundTx: r.tx });
+      return { tx: r.tx, explorer: r.explorer };
+    }
     const { session, wallet } = requireWallet();
     const sig = await onchainRefund(session.program, wallet.publicKey, new PublicKey(hit.contract.client), hit.milestone.milestoneId);
     patchMilestone(id, { refundTx: sig });
@@ -544,15 +604,42 @@ export const api = {
   listPayouts: () => activeOffRampProvider().list(),
 
   cashOut: async (input: { usdc: number; bankCode: string; accountNumber: string; milestoneId?: string; quote?: CashOutQuote }) => {
-    const { session, wallet } = requireWallet();
     if (!(input.usdc > 0)) throw new ApiError("AMOUNT", "Enter a USDC amount greater than zero.");
     if (!isNuban(input.accountNumber)) throw new ApiError("ACCOUNT", "Enter a 10-digit Nigerian account number.");
     const bank = findBank(input.bankCode);
     if (!bank) throw new ApiError("BANK", "Choose a bank from the list.");
-    const bal = await tokenBalance(session.connection, session.mint, wallet.publicKey);
-    if (bal < usdToBase(input.usdc)) throw new ApiError("INSUFFICIENT", "Not enough test USDC in the connected wallet.");
     const quote = input.quote ?? await api.quoteCashOut(input.usdc);
     const settlementRaw = envSettlement();
+    if (isDemoActive()) {
+      const { program } = readSession();
+      let settlement: PublicKey;
+      if (settlementRaw && isPubkey(settlementRaw)) settlement = new PublicKey(settlementRaw);
+      else settlement = (await fetchConfig(program)).feeRecipient;
+      const provider = activeOffRampProvider();
+      const payout = provider.createPayout({
+        quote,
+        bank: { bankCode: bank.code, bankName: bank.name, accountNumber: input.accountNumber.trim() },
+        settlement: settlement.toBase58(),
+        memo: "tethran:payout:{id}",
+        ...(input.milestoneId ? { milestoneId: input.milestoneId } : {}),
+      });
+      try {
+        const r = await demoAction({
+          action: "cashout",
+          role: "provider",
+          amountUsd: input.usdc,
+          settlement: settlement.toBase58(),
+          memo: payout.memo,
+        });
+        return provider.markPaid(payout.id, r.tx, r.explorer);
+      } catch (e) {
+        provider.markFailed(payout.id, (e as Error).message);
+        throw e;
+      }
+    }
+    const { session, wallet } = requireWallet();
+    const bal = await tokenBalance(session.connection, session.mint, wallet.publicKey);
+    if (bal < usdToBase(input.usdc)) throw new ApiError("INSUFFICIENT", "Not enough test USDC in the connected wallet.");
     let settlement: PublicKey;
     if (settlementRaw && isPubkey(settlementRaw)) settlement = new PublicKey(settlementRaw);
     else {
@@ -585,11 +672,244 @@ export const api = {
       throw e;
     }
   },
+  submitDelivery: async (id: string, input: { githubUrl?: string; liveUrl?: string; notes?: string; files?: File[] }) => {
+    const hit = findMilestone(id);
+    if (!hit) throw new ApiError("NOT_FOUND", "Milestone not found.");
+    const item: import("./types").EvidenceItem = {
+      id: Date.now(),
+      note: [input.githubUrl && `GitHub: ${input.githubUrl}`, input.liveUrl && `Live: ${input.liveUrl}`, input.notes].filter(Boolean).join("\n"),
+      link: input.liveUrl || input.githubUrl || null,
+      at: new Date().toISOString(),
+      files: (input.files ?? []).map((f, i) => ({ id: i, name: f.name, size: f.size, mime: f.type, sha256: "", url: "" })),
+    };
+    patchMilestone(id, { evidence: [...hit.milestone.evidence, item] });
+    const hex = bytesToHex(hit.milestone.milestoneId);
+    const res = await fetch("/api/delivery/check", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        milestoneId: hex,
+        title: hit.milestone.title,
+        criteria: hit.milestone.criteria,
+        githubUrl: input.githubUrl ?? "",
+        liveUrl: input.liveUrl ?? "",
+        notes: input.notes ?? "",
+      }),
+    });
+    const verdict = (await res.json()) as {
+      hash?: string; checks?: import("./types").DeliveryCheck["checks"]; agentMode?: string;
+      error?: string; at?: string; confidence?: number; outcome?: string; summary?: string;
+    };
+    if (!res.ok) throw new ApiError("CHECK_FAILED", verdict.error ?? "Delivery check failed");
+    const deliveryCheck: import("./types").DeliveryCheck = {
+      checks: verdict.checks ?? [],
+      agentMode: verdict.agentMode ?? null,
+      error: verdict.error ?? null,
+      at: verdict.at ?? new Date().toISOString(),
+      ...(verdict.hash ? { hash: verdict.hash } : {}),
+      ...(verdict.confidence != null ? { confidence: verdict.confidence } : {}),
+      ...(verdict.outcome ? { outcome: verdict.outcome } : {}),
+      ...(verdict.summary ? { summary: verdict.summary } : {}),
+    };
+    patchMilestone(id, { deliveryCheck, ...(verdict.hash ? { verdictHash: verdict.hash } : {}) });
+    let tx = "";
+    let explorer = "";
+    if (verdict.hash) {
+      if (isDemoActive()) {
+        const r = await demoAction({ action: "submit", milestoneId: hex, verdictHash: verdict.hash });
+        tx = r.tx; explorer = r.explorer;
+      } else {
+        try {
+          const { session, wallet } = requireWallet();
+          const keys = loadDemoKeys();
+          const providerPk = new PublicKey(hit.contract.provider);
+          if (samePubkey(wallet.publicKey.toBase58(), hit.contract.provider)) {
+            tx = await onchainSubmitDelivery(session.program, wallet.publicKey, hit.milestone.milestoneId, hexToBytes(verdict.hash));
+          } else if (keys && samePubkey(keys.provider, hit.contract.provider)) {
+            const role = demoKeypair("provider");
+            if (!role) throw new ApiError("DEMO_SIGNER", "No provider demo key in this browser.");
+            const { nodeWallet, makeProgram, makeProvider } = await import("@escrow");
+            const program = makeProgram(makeProvider(session.cfg, nodeWallet(role), session.connection));
+            tx = await onchainSubmitDelivery(program, role.publicKey, hit.milestone.milestoneId, hexToBytes(verdict.hash), [role]);
+          } else {
+            throw new ApiError("NOT_THE_PROVIDER", "Connect the freelancer wallet (or use Demo Mode) to record the delivery on-chain.");
+          }
+          explorer = explorerTx(tx, session.cfg.cluster, session.cfg.rpcUrl);
+        } catch (e) {
+          if (e instanceof ApiError) throw e;
+          throw e;
+        }
+      }
+      if (tx) patchMilestone(id, { submitTx: tx });
+    }
+    return { verdict: deliveryCheck, tx, explorer };
+  },
+
+  requestAiArbiter: async (id: string) => {
+    const hit = findMilestone(id);
+    if (!hit) throw new ApiError("NOT_FOUND", "Milestone not found.");
+    const res = await fetch("/api/delivery/arbitrate", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ milestoneId: bytesToHex(hit.milestone.milestoneId) }),
+    });
+    const json = (await res.json()) as { error?: string; tx?: string };
+    if (!res.ok) throw new ApiError("AI_ARBITER", json.error ?? "AI arbiter declined to vote");
+    return json;
+  },
+
+  fetchAiArbiter: async () => {
+    const res = await fetch("/api/arbiter");
+    return res.json() as Promise<{ configured: boolean; publicKey: string | null; minConfidence: number }>;
+  },
+
+  getVerdict: async (milestoneOrHash: string) => {
+    const q = milestoneOrHash.length === 64 && /^[0-9a-fA-F]+$/.test(milestoneOrHash)
+      ? `hash=${milestoneOrHash}`
+      : `milestone=${encodeURIComponent(milestoneOrHash)}`;
+    const res = await fetch(`/api/delivery/verdict?${q}`);
+    if (res.status === 404) return null;
+    if (!res.ok) throw new ApiError("VERDICT", "Could not load the verdict");
+    return res.json();
+  },
+
+  getReputation: async (wallet: string) => {
+    if (!isPubkey(wallet)) throw new ApiError("ADDRESS", "Not a valid Solana address");
+    const { program, cfg } = readSession();
+    const recs = await fetchReceiptsByProvider(program, new PublicKey(wallet));
+    const receipts = recs.map((r) => {
+      const acc = r.account;
+      const amount = baseToUsd(acc.amount.toString());
+      const fee = baseToUsd(acc.fee.toString());
+      const minted = typeof acc.mintedAt?.toNumber === "function" ? acc.mintedAt.toNumber() : 0;
+      const hash = acc.verdictHash ? bytesToHex(acc.verdictHash) : "";
+      const hex = bytesToHex(acc.milestoneId);
+      return {
+        id: hex,
+        milestoneId: hex,
+        milestoneTitle: "Completed job",
+        amount,
+        date: minted ? new Date(minted * 1000).toISOString().slice(0, 10) : "",
+        tokenId: "PDA",
+        contentHash: hash,
+        txHash: "",
+        network: cfg.cluster,
+        holder: acc.holder.toBase58(),
+        platformFee: fee,
+        net: Number((amount - fee).toFixed(2)),
+        ...(acc.client ? { client: acc.client.toBase58() } : {}),
+        provider: acc.holder.toBase58(),
+        ...(hash && hash !== "0".repeat(64) ? { verdictHash: hash } : {}),
+        ...(minted ? { timestamp: new Date(minted * 1000).toISOString() } : {}),
+        ...(acc.disputed != null ? { disputed: acc.disputed } : {}),
+        ...(acc.onTime != null ? { onTime: acc.onTime } : {}),
+        milestoneHex: hex,
+      };
+    });
+    const stats = {
+      jobs: receipts.length,
+      earned: receipts.reduce((n, r) => n + (r.net ?? 0), 0),
+      disputes: receipts.filter((r) => r.disputed).length,
+      onTime: receipts.filter((r) => r.onTime).length,
+    };
+    return { wallet, ...stats, badge: badgeScore(stats), receipts };
+  },
+
+  listListings: async (category?: string) => {
+    const q = category && category !== "All" ? `?category=${encodeURIComponent(category)}` : "";
+    const res = await fetch(`/api/market/listings${q}`);
+    const json = (await res.json()) as { listings?: unknown; error?: string; store?: string };
+    if (!res.ok) throw new ApiError("MARKET", json.error ?? "Could not load listings");
+    return json;
+  },
+
+  createListing: async (input: { category: string; title: string; description: string; priceNgn: number; portfolioUrl: string; wallet: string }) => {
+    const res = await fetch("/api/market/listings", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(input),
+    });
+    const json = await res.json() as { error?: string };
+    if (!res.ok) throw new ApiError("MARKET", json.error ?? "Could not create listing");
+    return json;
+  },
+
+  listMessages: async (milestoneId: string) => {
+    const res = await fetch(`/api/messages?milestone=${encodeURIComponent(milestoneId)}`);
+    const json = (await res.json()) as { messages?: { id: string; milestoneId: string; fromWallet: string; body: string; createdAt: string }[]; error?: string };
+    if (!res.ok) throw new ApiError("MESSAGES", json.error ?? "Could not load messages");
+    return json.messages ?? [];
+  },
+
+  postMessage: async (input: { milestoneId: string; fromWallet: string; body: string }) => {
+    const res = await fetch("/api/messages", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(input),
+    });
+    const json = await res.json() as { error?: string };
+    if (!res.ok) throw new ApiError("MESSAGES", json.error ?? "Could not send");
+    return json;
+  },
+
+  startDemo: async () => {
+    const { fetchDemoStatus } = await import("@/solana/demo");
+    const status = await fetchDemoStatus();
+    if (!status.enabled || !status.identities) {
+      throw new ApiError("DEMO", status.note ?? "Demo mode is not configured. Run npm run demo:init on localnet.");
+    }
+    enterDemo(status.identities, "client");
+    const { setRole } = await import("@/lib/role");
+    setRole("client");
+    const id = newId("ct");
+    const mid = newId("ms");
+    const invoiceId = newId("inv");
+    const contract: StoredContract = {
+      id,
+      title: "Demo: logo design",
+      providerName: "Demo Freelancer",
+      clientName: "Demo Client",
+      clientEmail: "demo@tethran.local",
+      client: status.identities.client,
+      provider: status.identities.provider,
+      arbiter: status.identities.arbiter,
+      country: "NG",
+      createdAt: new Date().toISOString(),
+      milestones: [{
+        id: mid,
+        milestoneId: randomMilestoneId(),
+        title: "Logo design",
+        amountUsd: 100,
+        criteria: "Three distinct concepts; One concept refined with source files; A GitHub repo or live preview is shared",
+        dueDate: new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10),
+        invoiceId,
+        evidence: [],
+        timeout: Math.floor(Date.now() / 1000) + 7 * 24 * 3600,
+      }],
+    };
+    upsertContract(contract);
+    return { contractId: id, invoiceId, milestoneId: mid, identities: status.identities, balances: status.balances };
+  },
+
 };
 
 async function vote(milestoneId: string, releaseToProvider: boolean, via: Via, as: "client" | "arbiter" | "provider") {
   const hit = findMilestone(milestoneId);
   if (!hit) throw new ApiError("NOT_FOUND", "Milestone not found.");
+  if (isDemoActive()) {
+    const r = await demoAction({
+      action: "vote",
+      role: as === "provider" ? "provider" : as === "arbiter" ? "arbiter" : "client",
+      milestoneId: bytesToHex(hit.milestone.milestoneId),
+      releaseToProvider,
+    });
+    const { program, cfg } = readSession();
+    const acc = await fetchMilestone(program, hit.milestone.milestoneId);
+    const st = chainStatus(acc?.state ?? null, acc?.deliveredAt ?? null);
+    const decided = st === "Approved" || st === "Refunded" || st === "Paid out";
+    const outcome = st === "Refunded" ? "refund" : decided ? "release" : "";
+    return { tx: r.tx, explorer: r.explorer, decided, outcome };
+  }
   const { session, wallet } = requireWallet();
   let sig: string;
   if (via === "demo") {
@@ -608,19 +928,76 @@ async function vote(milestoneId: string, releaseToProvider: boolean, via: Via, a
   return { tx: sig, explorer: explorerTx(sig, session.cfg.cluster, session.cfg.rpcUrl), decided, outcome };
 }
 
-function receiptFrom(c: StoredContract, m: StoredMilestone, rec: { holder: PublicKey; amount: { toString(): string }; fee: { toString(): string }; mintedAt: { toNumber?: () => number } }, cluster: string): Receipt {
+function networkLabel(cluster: string): string {
+  return cluster === "devnet" ? "Solana devnet" : cluster === "localnet" ? "Local Solana validator" : `Solana ${cluster}`;
+}
+
+type ChainReceipt = {
+  holder: PublicKey;
+  amount: { toString(): string };
+  fee: { toString(): string };
+  mintedAt: { toNumber?: () => number };
+  verdictHash?: number[] | Uint8Array;
+  client?: PublicKey;
+  disputed?: boolean;
+  onTime?: boolean;
+};
+
+function receiptFrom(c: StoredContract, m: StoredMilestone, rec: ChainReceipt, cluster: string, releaseTx?: string): Receipt {
   const minted = rec.mintedAt && typeof rec.mintedAt.toNumber === "function" ? rec.mintedAt.toNumber() : 0;
+  const amount = baseToUsd(rec.amount.toString());
+  const fee = baseToUsd(rec.fee.toString());
+  const hash = rec.verdictHash ? bytesToHex(rec.verdictHash) : "";
+  const zero = "0".repeat(64);
   return {
     id: m.id,
     milestoneId: m.id,
     milestoneTitle: m.title,
-    amount: baseToUsd(rec.amount.toString()),
+    amount,
     date: minted ? new Date(minted * 1000).toISOString().slice(0, 10) : c.createdAt.slice(0, 10),
     tokenId: "PDA",
-    contentHash: m.id,
-    txHash: m.releaseTx ?? "",
-    network: cluster === "devnet" ? "Solana devnet" : cluster === "localnet" ? "Local Solana validator" : `Solana ${cluster}`,
+    contentHash: hash && hash != zero ? hash : m.id,
+    txHash: releaseTx ?? m.releaseTx ?? "",
+    network: networkLabel(cluster),
     holder: rec.holder.toBase58(),
-    platformFee: baseToUsd(rec.fee.toString()),
+    platformFee: fee,
+    net: Number((amount - fee).toFixed(2)),
+    ...( (rec.client?.toBase58() ?? c.client) ? { client: rec.client?.toBase58() ?? c.client } : {}),
+    provider: rec.holder.toBase58(),
+    ...(hash && hash !== zero ? { verdictHash: hash } : {}),
+    ...(minted ? { timestamp: new Date(minted * 1000).toISOString() } : {}),
+    ...(rec.disputed != null ? { disputed: rec.disputed } : {}),
+    ...(rec.onTime != null ? { onTime: rec.onTime } : {}),
+    milestoneHex: bytesToHex(m.milestoneId),
+  };
+}
+
+function receiptFromChain(hex: string, rec: ChainReceipt, ms: { client?: PublicKey } | null, cluster: string): Receipt {
+  const minted = rec.mintedAt && typeof rec.mintedAt.toNumber === "function" ? rec.mintedAt.toNumber() : 0;
+  const amount = baseToUsd(rec.amount.toString());
+  const fee = baseToUsd(rec.fee.toString());
+  const hash = rec.verdictHash ? bytesToHex(rec.verdictHash) : "";
+  const zero = "0".repeat(64);
+  const client = rec.client?.toBase58() ?? ms?.client?.toBase58();
+  return {
+    id: hex,
+    milestoneId: hex,
+    milestoneTitle: "On-chain milestone",
+    amount,
+    date: minted ? new Date(minted * 1000).toISOString().slice(0, 10) : "",
+    tokenId: "PDA",
+    contentHash: hash && hash != zero ? hash : hex,
+    txHash: "",
+    network: networkLabel(cluster),
+    holder: rec.holder.toBase58(),
+    platformFee: fee,
+    net: Number((amount - fee).toFixed(2)),
+    ...(client ? { client } : {}),
+    provider: rec.holder.toBase58(),
+    ...(hash && hash !== zero ? { verdictHash: hash } : {}),
+    ...(minted ? { timestamp: new Date(minted * 1000).toISOString() } : {}),
+    ...(rec.disputed != null ? { disputed: rec.disputed } : {}),
+    ...(rec.onTime != null ? { onTime: rec.onTime } : {}),
+    milestoneHex: hex,
   };
 }

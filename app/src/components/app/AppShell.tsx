@@ -1,5 +1,5 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Gavel, Landmark, LayoutGrid, Settings, Table2, Users, Wallet } from "lucide-react";
+import { Gavel, Landmark, LayoutGrid, Settings, Store, Table2, Users, Wallet } from "lucide-react";
 import type { ReactNode } from "react";
 import { Logo, SimTag } from "@/components/tethran/ui";
 import { cn } from "@/lib/utils";
@@ -9,6 +9,7 @@ import { ConnectWallet } from "@/components/app/ConnectWallet";
 
 const NAV = [
   { to: "/app/dashboard", label: "Home", icon: LayoutGrid },
+  { to: "/market", label: "Market", icon: Store },
   { to: "/app/wallet", label: "Wallet", icon: Wallet },
   { to: "/app/earnings", label: "Earnings", icon: Landmark },
   { to: "/app/arbiter", label: "Arbiter", icon: Gavel },

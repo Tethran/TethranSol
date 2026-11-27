@@ -3,6 +3,7 @@ import { Object3D } from "@/components/tethran/Object3D";
 import { WordReveal } from "@/components/tethran/Reveal";
 import { PillLink, pill } from "@/components/tethran/ui";
 import { cn } from "@/lib/utils";
+import { TryDemoButton } from "@/components/app/TryDemoButton";
 import { Globe } from "./Globe";
 
 function Chip({ icon: Icon, title, sub, className, delay }: { icon: typeof Lock; title: string; sub: string; className: string; delay: number }) {
@@ -25,6 +26,7 @@ export function Hero() {
           </p>
           <div className="mt-9 flex flex-wrap gap-3 animate-word" style={{ animationDelay: "1.6s" }}>
             <PillLink to="/app" variant="ink" size="lg">Open the app</PillLink>
+            <TryDemoButton size="lg" />
             <a href="#how" className={pill({ variant: "ghost", size: "plain" })}>See how it works</a>
           </div>
         </div>

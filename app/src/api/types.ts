@@ -112,6 +112,14 @@ export interface Receipt {
   holder?: string;
   /** Tethran's 5% platform fee taken from this milestone's payout (dollars), when paid. */
   platformFee?: number;
+  net?: number;
+  client?: string;
+  provider?: string;
+  verdictHash?: string;
+  timestamp?: string;
+  disputed?: boolean;
+  onTime?: boolean;
+  milestoneHex?: string;
 }
 
 export interface ReconRow {
@@ -193,10 +201,14 @@ export interface EvidenceItem {
 
 export interface DeliveryCheck {
   checks: { criterion: string; status: "met" | "unmet" | "unclear"; reason: string }[];
-  /** "live" (a model answered) or "Replay…" (a saved answer). */
+  /** "live" (a model answered), "unavailable", or "fallback". */
   agentMode: string | null;
   error: string | null;
   at: string | null;
+  hash?: string;
+  confidence?: number;
+  outcome?: string;
+  summary?: string;
 }
 
 /** One line of a demo wallet's recent activity. */

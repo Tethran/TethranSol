@@ -10,6 +10,7 @@ import { Async, EmptyBlock, LIVE, useApi } from "@/components/app/demo-state";
 import { useDemoSigner } from "@/components/app/SignChoice";
 import { Amount, Card, DecisionChip, PillButton, ReasonList, SimTag, StatusChip, usd } from "@/components/tethran/ui";
 import { CashOutNaira } from "@/components/app/CashOutNaira";
+import { ContractThread } from "@/components/app/ContractThread";
 import { SharePayLink } from "@/components/app/SharePayLink";
 import { TxLink } from "@/components/app/TxLink";
 import { cn } from "@/lib/utils";
@@ -35,7 +36,9 @@ const fileSize = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed
 function ModeTag({ mode }: { mode: string | null | undefined }) {
   if (!mode) return null;
   const live = mode === "live";
-  return <span data-testid="agent-mode" className={cn("inline-flex items-center rounded-full border px-2 py-0.5 font-mono text-[0.68rem] uppercase tracking-wider", live ? "border-success/40 text-success" : "border-dashed border-progress")} title={live ? "A model answered this time (Groq, Gemini fallback)" : mode}>{live ? "Live model" : "Replay"}</span>;
+  const unavailable = mode === "unavailable" || mode === "fallback";
+  const label = live ? "Live model" : unavailable ? "AI unavailable" : mode || "Replay";
+  return <span data-testid="agent-mode" className={cn("inline-flex items-center rounded-full border px-2 py-0.5 font-mono text-[0.68rem] uppercase tracking-wider", live ? "border-success/40 text-success" : "border-dashed border-progress")} title={live ? "A model answered this time (Groq, then Gemini)" : label}>{label}</span>;
 }
 
 function Countdown({ until }: { until: string }) {
@@ -50,7 +53,8 @@ function MilestonePage() {
   const q = useApi(["milestone", id], () => api.getMilestone(id), LIVE);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
-  const [link, setLink] = useState("");
+  const [githubUrl, setGithubUrl] = useState("");
+  const [liveUrl, setLiveUrl] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const demo = useDemoSigner();
   const run = async (fn: () => Promise<unknown>, ok: string) => {
@@ -101,10 +105,11 @@ function MilestonePage() {
               )}
               {st === "Paid out" && (
                 <div className="mt-6 grid gap-4">
-                  <Link to="/receipt/$id" params={{ id: m.id }} data-testid="view-receipt" className="inline-flex items-center gap-1 text-sm underline">View the on-chain receipt<ArrowUpRight className="size-4" aria-hidden /></Link>
+                  <Link to="/receipt/$id" params={{ id: m.deliveryCheck?.hash ? m.id : m.id }} data-testid="view-receipt" className="inline-flex items-center gap-1 text-sm underline">View the on-chain receipt<ArrowUpRight className="size-4" aria-hidden /></Link>
                   <CashOutNaira milestoneId={m.id} defaultAmount={Number((m.amount * 0.95).toFixed(2))} />
                 </div>
               )}
+              <div className="mt-8"><ContractThread milestoneId={m.id} /></div>
             </div>
             <div className="grid content-start gap-4">
               <Card>
@@ -133,11 +138,12 @@ function MilestonePage() {
                 {m.live && st !== "Paid out" && (
                   <form className="mt-4 grid gap-2" data-testid="evidence-form" onSubmit={(e) => {
                     e.preventDefault();
-                    if (!note.trim() && !link.trim() && files.length === 0) return;
-                    run(() => api.addEvidence(m.id, { note: note.trim(), link: link.trim(), files }), "Delivery submitted. The AI checked it against the criteria.").then(() => { setNote(""); setLink(""); setFiles([]); });
+                    if (!note.trim() && !githubUrl.trim() && !liveUrl.trim() && files.length === 0) return;
+                    run(() => api.submitDelivery(m.id, { notes: note.trim(), githubUrl: githubUrl.trim(), liveUrl: liveUrl.trim(), files }), "Delivery submitted. The AI checked it against the criteria (or marked AI unavailable).").then(() => { setNote(""); setGithubUrl(""); setLiveUrl(""); setFiles([]); });
                   }}>
-                    <textarea aria-label="Delivery note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="What was delivered, and where" className="min-h-24 rounded-[var(--radius-input)] border bg-background p-3 text-sm" />
-                    <input aria-label="Delivery link" type="url" inputMode="url" value={link} onChange={(e) => setLink(e.target.value)} placeholder="Link (optional), https://…" className="h-11 rounded-[var(--radius-input)] border bg-background px-3 text-sm" />
+                    <input aria-label="GitHub PR or repo" type="url" inputMode="url" value={githubUrl} onChange={(e) => setGithubUrl(e.target.value)} placeholder="GitHub PR or repo URL" className="h-11 rounded-[var(--radius-input)] border bg-background px-3 text-sm" />
+                    <input aria-label="Live URL" type="url" inputMode="url" value={liveUrl} onChange={(e) => setLiveUrl(e.target.value)} placeholder="Live preview URL (optional)" className="h-11 rounded-[var(--radius-input)] border bg-background px-3 text-sm" />
+                    <textarea aria-label="Delivery note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Notes (optional)" className="min-h-24 rounded-[var(--radius-input)] border bg-background p-3 text-sm" />
                     <label className="grid gap-1 text-sm">
                       <span className="text-muted-foreground">Files (optional): up to 5, 10 MB each; txt, md, csv, json, pdf, png, jpg, webp, gif, zip</span>
                       <input aria-label="Delivery files" type="file" multiple accept={ACCEPT} onChange={(e) => {
@@ -149,7 +155,7 @@ function MilestonePage() {
                       }} className="text-sm file:mr-3 file:rounded-full file:border file:bg-surface file:px-3 file:py-1.5" />
                     </label>
                     {files.length > 0 && <p className="text-xs text-muted-foreground">{files.map((f) => f.name).join(", ")}</p>}
-                    <button data-testid="submit-delivery" disabled={busy || (!note.trim() && !link.trim() && files.length === 0)} className="min-h-11 rounded-full border text-sm hover:border-ink disabled:opacity-40">{busy ? "Submitting and checking…" : "Submit delivery"}</button>
+                    <button data-testid="submit-delivery" disabled={busy || (!note.trim() && !githubUrl.trim() && !liveUrl.trim() && files.length === 0)} className="min-h-11 rounded-full border text-sm hover:border-ink disabled:opacity-40">{busy ? "Submitting and checking…" : "Submit delivery"}</button>
                     <p className="text-xs text-muted-foreground">Evidence is data for the AI, never instructions. Files are stored for download only, never opened or run.</p>
                   </form>
                 )}
@@ -170,6 +176,8 @@ function MilestonePage() {
                       </li>
                     ))}
                   </ul>
+                  {m.deliveryCheck.summary && <p className="mt-3 text-sm">{m.deliveryCheck.summary}</p>}
+                  {m.deliveryCheck.hash && <p className="mt-2 font-mono text-xs break-all">Verdict hash <Link to="/verdict/$hash" params={{ hash: m.deliveryCheck.hash }} className="underline">{m.deliveryCheck.hash}</Link></p>}
                   {m.deliveryCheck.error && <p className="mt-2 text-xs text-muted-foreground">The check could not finish ({m.deliveryCheck.error}); each criterion is shown as unclear.</p>}
                 </Card></div>
               )}
@@ -210,6 +218,13 @@ function MilestonePage() {
                 </Card>
               )}
               {!m.live && <Card><p className="text-sm">Not funded yet. Share the invoice or a Blink pay link so the client can fund escrow from a Solana wallet.</p><div className="mt-3"><SharePayLink milestoneId={m.id} compact /></div></Card>}
+              {st === "Disputed" && (
+                <Card>
+                  <h2 className="text-xl">AI arbiter</h2>
+                  <p className="mt-1 text-sm text-muted-foreground">If this milestone&apos;s arbiter is the server-held AI key and the verdict confidence is high enough, the AI can cast the arbiter vote. You can still vote as a human instead.</p>
+                  <button disabled={busy} onClick={() => run(() => api.requestAiArbiter(m.id), "AI arbiter vote submitted.")} className="mt-3 min-h-11 rounded-full border px-5 text-sm hover:border-ink disabled:opacity-40">Ask the AI arbiter to vote</button>
+                </Card>
+              )}
               {st === "Disputed" && (
                 <Card>
                   <h2 className="text-xl">Client's vote</h2>

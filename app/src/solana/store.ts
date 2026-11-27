@@ -16,6 +16,9 @@ export interface StoredMilestone {
   disputeTx?: string;
   evidence: EvidenceItem[];
   timeout: number;
+  deliveryCheck?: import("@/api/types").DeliveryCheck;
+  verdictHash?: string;
+  submitTx?: string;
 }
 
 export interface StoredContract {

@@ -15,7 +15,16 @@ import { PillButton, usd } from "@/components/tethran/ui";
 import { generateDemoKeys } from "@/solana/store";
 import { cn } from "@/lib/utils";
 
+type NewSearch = { provider?: string; title?: string; amountUsd?: string; criteria?: string };
 export const Route = createFileRoute("/app/contracts/new")({
+  validateSearch: (raw: Record<string, unknown>): NewSearch => {
+    const out: NewSearch = {};
+    if (typeof raw["provider"] === "string") out.provider = raw["provider"];
+    if (typeof raw["title"] === "string") out.title = raw["title"];
+    if (typeof raw["amountUsd"] === "string") out.amountUsd = raw["amountUsd"];
+    if (typeof raw["criteria"] === "string") out.criteria = raw["criteria"];
+    return out;
+  },
   head: () => ({ meta: [{ title: "New contract — Tethran" }, { name: "description", content: "Set parties, milestones and create an escrow-ready contract on Solana." }] }),
   component: Builder,
 });
@@ -26,6 +35,7 @@ const input = "h-12 w-full rounded-[var(--radius-input)] border bg-surface px-4 
 
 function Builder() {
   const nav = useNavigate();
+  const search = Route.useSearch();
   const modal = useWalletModal();
   const extW = useExternalWallet();
   const [step, setStep] = useState(0);
@@ -34,9 +44,9 @@ function Builder() {
   const [busy, setBusy] = useState(false);
   const [country, setCountry] = useState("NG");
   const [providerName, setProviderName] = useState("Amara Studio");
-  const [providerAddr, setProviderAddr] = useState("");
+  const [providerAddr, setProviderAddr] = useState(search.provider ?? "");
   const [arbiterAddr, setArbiterAddr] = useState("");
-  const [ms, setMs] = useState<M[]>([{ title: "Logo design", amount: "400", criteria: "Three concepts, one refined" }]);
+  const [ms, setMs] = useState<M[]>([{ title: search.title ?? "Logo design", amount: search.amountUsd ?? "400", criteria: search.criteria ?? "Three concepts, one refined" }]);
   const [signed, setSigned] = useState(false);
   const total = ms.reduce((a, m) => a + (Number(m.amount) || 0), 0);
   const partiesOk = client.trim() && /\S+@\S+/.test(email) && isPubkey(providerAddr) && isPubkey(arbiterAddr) && extW.connected;
@@ -75,7 +85,17 @@ function Builder() {
               <input className={input + " font-mono"} value={arbiterAddr} onChange={(e) => setArbiterAddr(e.target.value.trim())} placeholder="Base58 public key" aria-invalid={!!arbiterAddr && !isPubkey(arbiterAddr)} />
               {arbiterAddr && !isPubkey(arbiterAddr) && <span className="text-xs font-normal text-danger">Not a valid Solana address (addresses are case-sensitive).</span>}
             </label>
-            <button type="button" onClick={fillDemo} className="inline-flex min-h-11 w-fit items-center rounded-full border px-4 text-sm hover:border-ink">Generate demo provider & arbiter keys</button>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={fillDemo} className="inline-flex min-h-11 w-fit items-center rounded-full border px-4 text-sm hover:border-ink">Generate demo provider & arbiter keys</button>
+              <button type="button" onClick={async () => {
+                try {
+                  const a = await api.fetchAiArbiter();
+                  if (!a.configured || !a.publicKey) { toast.error("AI arbiter is not configured (set AI_ARBITER_KEYPAIR)."); return; }
+                  setArbiterAddr(a.publicKey);
+                  toast.success("AI arbiter address filled. A human can still be set instead; the AI only auto-votes if it is the arbiter and confidence is high enough.");
+                } catch (e) { toast.error((e as Error).message); }
+              }} className="inline-flex min-h-11 w-fit items-center rounded-full border px-4 text-sm hover:border-ink">Use Tethran AI arbiter</button>
+            </div>
             <label className="grid gap-1.5 text-sm font-medium">Your country profile
               <select className={input} value={country} onChange={(e) => setCountry(e.target.value)}><option value="NG">Nigeria</option><option value="KE">Kenya</option><option value="ZA">South Africa</option><option value="GH">Ghana</option></select>
               <span className="text-xs font-normal text-muted-foreground">Tethran is a payout rail for Nigerian freelancers: USDC in, work approved or disputed on-chain, naira out later. There is no live naira off-ramp yet.</span>

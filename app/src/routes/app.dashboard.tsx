@@ -6,6 +6,7 @@ import { useRole } from "@/lib/role";
 import { PageHead } from "@/components/app/AppShell";
 import { Object3D } from "@/components/tethran/Object3D";
 import { PillLink, SimTag, StatusChip, pill, usd } from "@/components/tethran/ui";
+import { TryDemoButton } from "@/components/app/TryDemoButton";
 
 export const Route = createFileRoute("/app/dashboard")({
   head: () => ({ meta: [{ title: "Dashboard — Tethran" }, { name: "description", content: "Your balance, milestones, invoices and receipts." }] }),
@@ -32,7 +33,7 @@ function FreelancerHome() {
   return (
     <div>
       <PageHead eyebrow={name} light="Welcome back," title={name + "."}>
-        <PillLink to="/app/contracts/new" variant="ink">Create contract</PillLink>
+        <div className="flex flex-wrap gap-2"><PillLink to="/app/contracts/new" variant="ink">Create contract</PillLink><TryDemoButton /></div>
       </PageHead>
       <div className="dark relative overflow-hidden rounded-[var(--radius-sheet)] bg-ink p-6 text-on-dark md:p-10">
         <Object3D name="coin" className="absolute -right-6 -bottom-6 size-44 md:size-64" decorative />

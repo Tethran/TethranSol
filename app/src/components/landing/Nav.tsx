@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { Logo, PillLink } from "@/components/tethran/ui";
+import { TryDemoButton } from "@/components/app/TryDemoButton";
 
 export function Nav() {
   return (
@@ -9,10 +10,11 @@ export function Nav() {
         <div className="hidden items-center gap-6 text-sm text-muted-foreground md:flex">
           <a href="#product" className="hover:text-ink">Product</a>
           <a href="#how" className="hover:text-ink">How it works</a>
+          <Link to="/market" className="hover:text-ink">Marketplace</Link>
           <Link to="/trust" className="hover:text-ink">Trust</Link>
           <a href="#faq" className="hover:text-ink">FAQ</a>
         </div>
-        <PillLink to="/app" variant="ink">Open the app</PillLink>
+        <div className="flex items-center gap-2"><TryDemoButton /><PillLink to="/app" variant="ink">Open the app</PillLink></div>
       </nav>
     </header>
   );

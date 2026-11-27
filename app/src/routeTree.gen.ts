@@ -12,7 +12,10 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ActionsDotjsonRouteImport } from './routes/actions[.]json'
 import { Route as AppRouteImport } from './routes/app'
+import { Route as MarketRouteImport } from './routes/market'
 import { Route as TrustRouteImport } from './routes/trust'
+import { Route as ApiArbiterRouteImport } from './routes/api/arbiter'
+import { Route as ApiMessagesRouteImport } from './routes/api/messages'
 import { Route as AppIndexRouteImport } from './routes/app.index'
 import { Route as AppArbiterRouteImport } from './routes/app.arbiter'
 import { Route as AppDashboardRouteImport } from './routes/app.dashboard'
@@ -26,7 +29,15 @@ import { Route as AppSettingsRouteImport } from './routes/app.settings'
 import { Route as AppWalletRouteImport } from './routes/app.wallet'
 import { Route as PayIdRouteImport } from './routes/pay.$id'
 import { Route as ReceiptIdRouteImport } from './routes/receipt.$id'
+import { Route as UWalletRouteImport } from './routes/u.$wallet'
+import { Route as VerdictHashRouteImport } from './routes/verdict.$hash'
 import { Route as ApiActionsPayRouteImport } from './routes/api/actions/pay'
+import { Route as ApiDeliveryArbitrateRouteImport } from './routes/api/delivery/arbitrate'
+import { Route as ApiDeliveryCheckRouteImport } from './routes/api/delivery/check'
+import { Route as ApiDeliveryVerdictRouteImport } from './routes/api/delivery/verdict'
+import { Route as ApiDemoActionRouteImport } from './routes/api/demo/action'
+import { Route as ApiDemoStatusRouteImport } from './routes/api/demo/status'
+import { Route as ApiMarketListingsRouteImport } from './routes/api/market/listings'
 import { Route as ApiOfframpQuoteRouteImport } from './routes/api/offramp/quote'
 import { Route as AppContractsNewRouteImport } from './routes/app.contracts.new'
 import { Route as AppInvoiceIdRouteImport } from './routes/app.invoice.$id'
@@ -47,9 +58,24 @@ const AppRoute = AppRouteImport.update({
   path: '/app',
   getParentRoute: () => rootRouteImport,
 } as any)
+const MarketRoute = MarketRouteImport.update({
+  id: '/market',
+  path: '/market',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TrustRoute = TrustRouteImport.update({
   id: '/trust',
   path: '/trust',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiArbiterRoute = ApiArbiterRouteImport.update({
+  id: '/api/arbiter',
+  path: '/api/arbiter',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMessagesRoute = ApiMessagesRouteImport.update({
+  id: '/api/messages',
+  path: '/api/messages',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppIndexRoute = AppIndexRouteImport.update({
@@ -117,9 +143,49 @@ const ReceiptIdRoute = ReceiptIdRouteImport.update({
   path: '/receipt/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const UWalletRoute = UWalletRouteImport.update({
+  id: '/u/$wallet',
+  path: '/u/$wallet',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const VerdictHashRoute = VerdictHashRouteImport.update({
+  id: '/verdict/$hash',
+  path: '/verdict/$hash',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiActionsPayRoute = ApiActionsPayRouteImport.update({
   id: '/api/actions/pay',
   path: '/api/actions/pay',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiDeliveryArbitrateRoute = ApiDeliveryArbitrateRouteImport.update({
+  id: '/api/delivery/arbitrate',
+  path: '/api/delivery/arbitrate',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiDeliveryCheckRoute = ApiDeliveryCheckRouteImport.update({
+  id: '/api/delivery/check',
+  path: '/api/delivery/check',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiDeliveryVerdictRoute = ApiDeliveryVerdictRouteImport.update({
+  id: '/api/delivery/verdict',
+  path: '/api/delivery/verdict',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiDemoActionRoute = ApiDemoActionRouteImport.update({
+  id: '/api/demo/action',
+  path: '/api/demo/action',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiDemoStatusRoute = ApiDemoStatusRouteImport.update({
+  id: '/api/demo/status',
+  path: '/api/demo/status',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMarketListingsRoute = ApiMarketListingsRouteImport.update({
+  id: '/api/market/listings',
+  path: '/api/market/listings',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiOfframpQuoteRoute = ApiOfframpQuoteRouteImport.update({
@@ -147,7 +213,10 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/actions.json': typeof ActionsDotjsonRoute
   '/app': typeof AppRouteWithChildren
+  '/market': typeof MarketRoute
   '/trust': typeof TrustRoute
+  '/api/arbiter': typeof ApiArbiterRoute
+  '/api/messages': typeof ApiMessagesRoute
   '/app/arbiter': typeof AppArbiterRoute
   '/app/dashboard': typeof AppDashboardRoute
   '/app/earnings': typeof AppEarningsRoute
@@ -160,8 +229,16 @@ export interface FileRoutesByFullPath {
   '/app/wallet': typeof AppWalletRoute
   '/pay/$id': typeof PayIdRoute
   '/receipt/$id': typeof ReceiptIdRoute
+  '/u/$wallet': typeof UWalletRoute
+  '/verdict/$hash': typeof VerdictHashRoute
   '/app/': typeof AppIndexRoute
   '/api/actions/pay': typeof ApiActionsPayRoute
+  '/api/delivery/arbitrate': typeof ApiDeliveryArbitrateRoute
+  '/api/delivery/check': typeof ApiDeliveryCheckRoute
+  '/api/delivery/verdict': typeof ApiDeliveryVerdictRoute
+  '/api/demo/action': typeof ApiDemoActionRoute
+  '/api/demo/status': typeof ApiDemoStatusRoute
+  '/api/market/listings': typeof ApiMarketListingsRoute
   '/api/offramp/quote': typeof ApiOfframpQuoteRoute
   '/app/contracts/new': typeof AppContractsNewRoute
   '/app/invoice/$id': typeof AppInvoiceIdRoute
@@ -170,7 +247,10 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/actions.json': typeof ActionsDotjsonRoute
+  '/market': typeof MarketRoute
   '/trust': typeof TrustRoute
+  '/api/arbiter': typeof ApiArbiterRoute
+  '/api/messages': typeof ApiMessagesRoute
   '/app/arbiter': typeof AppArbiterRoute
   '/app/dashboard': typeof AppDashboardRoute
   '/app/earnings': typeof AppEarningsRoute
@@ -183,8 +263,16 @@ export interface FileRoutesByTo {
   '/app/wallet': typeof AppWalletRoute
   '/pay/$id': typeof PayIdRoute
   '/receipt/$id': typeof ReceiptIdRoute
+  '/u/$wallet': typeof UWalletRoute
+  '/verdict/$hash': typeof VerdictHashRoute
   '/app': typeof AppIndexRoute
   '/api/actions/pay': typeof ApiActionsPayRoute
+  '/api/delivery/arbitrate': typeof ApiDeliveryArbitrateRoute
+  '/api/delivery/check': typeof ApiDeliveryCheckRoute
+  '/api/delivery/verdict': typeof ApiDeliveryVerdictRoute
+  '/api/demo/action': typeof ApiDemoActionRoute
+  '/api/demo/status': typeof ApiDemoStatusRoute
+  '/api/market/listings': typeof ApiMarketListingsRoute
   '/api/offramp/quote': typeof ApiOfframpQuoteRoute
   '/app/contracts/new': typeof AppContractsNewRoute
   '/app/invoice/$id': typeof AppInvoiceIdRoute
@@ -195,7 +283,10 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/actions.json': typeof ActionsDotjsonRoute
   '/app': typeof AppRouteWithChildren
+  '/market': typeof MarketRoute
   '/trust': typeof TrustRoute
+  '/api/arbiter': typeof ApiArbiterRoute
+  '/api/messages': typeof ApiMessagesRoute
   '/app/arbiter': typeof AppArbiterRoute
   '/app/dashboard': typeof AppDashboardRoute
   '/app/earnings': typeof AppEarningsRoute
@@ -208,8 +299,16 @@ export interface FileRoutesById {
   '/app/wallet': typeof AppWalletRoute
   '/pay/$id': typeof PayIdRoute
   '/receipt/$id': typeof ReceiptIdRoute
+  '/u/$wallet': typeof UWalletRoute
+  '/verdict/$hash': typeof VerdictHashRoute
   '/app/': typeof AppIndexRoute
   '/api/actions/pay': typeof ApiActionsPayRoute
+  '/api/delivery/arbitrate': typeof ApiDeliveryArbitrateRoute
+  '/api/delivery/check': typeof ApiDeliveryCheckRoute
+  '/api/delivery/verdict': typeof ApiDeliveryVerdictRoute
+  '/api/demo/action': typeof ApiDemoActionRoute
+  '/api/demo/status': typeof ApiDemoStatusRoute
+  '/api/market/listings': typeof ApiMarketListingsRoute
   '/api/offramp/quote': typeof ApiOfframpQuoteRoute
   '/app/contracts/new': typeof AppContractsNewRoute
   '/app/invoice/$id': typeof AppInvoiceIdRoute
@@ -221,7 +320,10 @@ export interface FileRouteTypes {
     | '/'
     | '/actions.json'
     | '/app'
+    | '/market'
     | '/trust'
+    | '/api/arbiter'
+    | '/api/messages'
     | '/app/arbiter'
     | '/app/dashboard'
     | '/app/earnings'
@@ -234,8 +336,16 @@ export interface FileRouteTypes {
     | '/app/wallet'
     | '/pay/$id'
     | '/receipt/$id'
+    | '/u/$wallet'
+    | '/verdict/$hash'
     | '/app/'
     | '/api/actions/pay'
+    | '/api/delivery/arbitrate'
+    | '/api/delivery/check'
+    | '/api/delivery/verdict'
+    | '/api/demo/action'
+    | '/api/demo/status'
+    | '/api/market/listings'
     | '/api/offramp/quote'
     | '/app/contracts/new'
     | '/app/invoice/$id'
@@ -244,7 +354,10 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/actions.json'
+    | '/market'
     | '/trust'
+    | '/api/arbiter'
+    | '/api/messages'
     | '/app/arbiter'
     | '/app/dashboard'
     | '/app/earnings'
@@ -257,8 +370,16 @@ export interface FileRouteTypes {
     | '/app/wallet'
     | '/pay/$id'
     | '/receipt/$id'
+    | '/u/$wallet'
+    | '/verdict/$hash'
     | '/app'
     | '/api/actions/pay'
+    | '/api/delivery/arbitrate'
+    | '/api/delivery/check'
+    | '/api/delivery/verdict'
+    | '/api/demo/action'
+    | '/api/demo/status'
+    | '/api/market/listings'
     | '/api/offramp/quote'
     | '/app/contracts/new'
     | '/app/invoice/$id'
@@ -268,7 +389,10 @@ export interface FileRouteTypes {
     | '/'
     | '/actions.json'
     | '/app'
+    | '/market'
     | '/trust'
+    | '/api/arbiter'
+    | '/api/messages'
     | '/app/arbiter'
     | '/app/dashboard'
     | '/app/earnings'
@@ -281,8 +405,16 @@ export interface FileRouteTypes {
     | '/app/wallet'
     | '/pay/$id'
     | '/receipt/$id'
+    | '/u/$wallet'
+    | '/verdict/$hash'
     | '/app/'
     | '/api/actions/pay'
+    | '/api/delivery/arbitrate'
+    | '/api/delivery/check'
+    | '/api/delivery/verdict'
+    | '/api/demo/action'
+    | '/api/demo/status'
+    | '/api/market/listings'
     | '/api/offramp/quote'
     | '/app/contracts/new'
     | '/app/invoice/$id'
@@ -293,10 +425,21 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ActionsDotjsonRoute: typeof ActionsDotjsonRoute
   AppRoute: typeof AppRouteWithChildren
+  MarketRoute: typeof MarketRoute
   TrustRoute: typeof TrustRoute
+  ApiArbiterRoute: typeof ApiArbiterRoute
+  ApiMessagesRoute: typeof ApiMessagesRoute
   PayIdRoute: typeof PayIdRoute
   ReceiptIdRoute: typeof ReceiptIdRoute
+  UWalletRoute: typeof UWalletRoute
+  VerdictHashRoute: typeof VerdictHashRoute
   ApiActionsPayRoute: typeof ApiActionsPayRoute
+  ApiDeliveryArbitrateRoute: typeof ApiDeliveryArbitrateRoute
+  ApiDeliveryCheckRoute: typeof ApiDeliveryCheckRoute
+  ApiDeliveryVerdictRoute: typeof ApiDeliveryVerdictRoute
+  ApiDemoActionRoute: typeof ApiDemoActionRoute
+  ApiDemoStatusRoute: typeof ApiDemoStatusRoute
+  ApiMarketListingsRoute: typeof ApiMarketListingsRoute
   ApiOfframpQuoteRoute: typeof ApiOfframpQuoteRoute
 }
 
@@ -323,11 +466,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/market': {
+      id: '/market'
+      path: '/market'
+      fullPath: '/market'
+      preLoaderRoute: typeof MarketRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/trust': {
       id: '/trust'
       path: '/trust'
       fullPath: '/trust'
       preLoaderRoute: typeof TrustRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/arbiter': {
+      id: '/api/arbiter'
+      path: '/api/arbiter'
+      fullPath: '/api/arbiter'
+      preLoaderRoute: typeof ApiArbiterRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/messages': {
+      id: '/api/messages'
+      path: '/api/messages'
+      fullPath: '/api/messages'
+      preLoaderRoute: typeof ApiMessagesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/app/': {
@@ -421,11 +585,67 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ReceiptIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/u/$wallet': {
+      id: '/u/$wallet'
+      path: '/u/$wallet'
+      fullPath: '/u/$wallet'
+      preLoaderRoute: typeof UWalletRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/verdict/$hash': {
+      id: '/verdict/$hash'
+      path: '/verdict/$hash'
+      fullPath: '/verdict/$hash'
+      preLoaderRoute: typeof VerdictHashRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/actions/pay': {
       id: '/api/actions/pay'
       path: '/api/actions/pay'
       fullPath: '/api/actions/pay'
       preLoaderRoute: typeof ApiActionsPayRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/delivery/arbitrate': {
+      id: '/api/delivery/arbitrate'
+      path: '/api/delivery/arbitrate'
+      fullPath: '/api/delivery/arbitrate'
+      preLoaderRoute: typeof ApiDeliveryArbitrateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/delivery/check': {
+      id: '/api/delivery/check'
+      path: '/api/delivery/check'
+      fullPath: '/api/delivery/check'
+      preLoaderRoute: typeof ApiDeliveryCheckRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/delivery/verdict': {
+      id: '/api/delivery/verdict'
+      path: '/api/delivery/verdict'
+      fullPath: '/api/delivery/verdict'
+      preLoaderRoute: typeof ApiDeliveryVerdictRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/demo/action': {
+      id: '/api/demo/action'
+      path: '/api/demo/action'
+      fullPath: '/api/demo/action'
+      preLoaderRoute: typeof ApiDemoActionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/demo/status': {
+      id: '/api/demo/status'
+      path: '/api/demo/status'
+      fullPath: '/api/demo/status'
+      preLoaderRoute: typeof ApiDemoStatusRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/market/listings': {
+      id: '/api/market/listings'
+      path: '/api/market/listings'
+      fullPath: '/api/market/listings'
+      preLoaderRoute: typeof ApiMarketListingsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/offramp/quote': {
@@ -499,10 +719,21 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ActionsDotjsonRoute: ActionsDotjsonRoute,
   AppRoute: AppRouteWithChildren,
+  MarketRoute: MarketRoute,
   TrustRoute: TrustRoute,
+  ApiArbiterRoute: ApiArbiterRoute,
+  ApiMessagesRoute: ApiMessagesRoute,
   PayIdRoute: PayIdRoute,
   ReceiptIdRoute: ReceiptIdRoute,
+  UWalletRoute: UWalletRoute,
+  VerdictHashRoute: VerdictHashRoute,
   ApiActionsPayRoute: ApiActionsPayRoute,
+  ApiDeliveryArbitrateRoute: ApiDeliveryArbitrateRoute,
+  ApiDeliveryCheckRoute: ApiDeliveryCheckRoute,
+  ApiDeliveryVerdictRoute: ApiDeliveryVerdictRoute,
+  ApiDemoActionRoute: ApiDemoActionRoute,
+  ApiDemoStatusRoute: ApiDemoStatusRoute,
+  ApiMarketListingsRoute: ApiMarketListingsRoute,
   ApiOfframpQuoteRoute: ApiOfframpQuoteRoute,
 }
 export const routeTree = rootRouteImport
