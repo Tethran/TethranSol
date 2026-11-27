@@ -17,7 +17,8 @@
     "e2e": "playwright test",
     "e2e:tour": "playwright test --project=tour-360 --project=tour-768 --project=tour-1440",
     "e2e:journey": "playwright test --project=journey-1440",
-    "e2e:demo-short": "playwright test --project=demo-short-1440 --output=e2e-artifacts/demo-short && node e2e/cut-video.mjs"
+    "e2e:demo-short": "playwright test --project=demo-short-1440 --output=e2e-artifacts/demo-short && node e2e/cut-video.mjs",
+    "e2e:demo-mode": "playwright test --config=playwright.demo.config.ts"
   },
   "overrides": {
     "rolldown": "1.2.1"
