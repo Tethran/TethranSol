@@ -9,7 +9,8 @@
     "init": "tsx scripts/init.ts",
     "smoke": "tsx scripts/smoke.ts",
     "smoke:local": "bash scripts/local-smoke.sh",
-    "test:action": "tsx scripts/test-action.ts"
+    "test:action": "tsx scripts/test-action.ts",
+    "demo:init": "tsx scripts/demo-init.ts"
   },
   "dependencies": {
     "@anchor-lang/core": "^1.2.2",
