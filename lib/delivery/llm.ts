@@ -4,7 +4,8 @@ export type LlmResult = {
   model: string;
 };
 
-const DEFAULT_GROQ = "llama-3.3-70b-versatile";
+const DEFAULT_GROQ = "openai/gpt-oss-120b";
+const GROQ_MODELS = ["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"];
 const DEFAULT_GEMINI = "gemini-2.0-flash";
 const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
 const GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta/models";
@@ -23,6 +24,18 @@ function order(): string[] {
   return raw.length ? raw : ["groq", "gemini"];
 }
 
+function sleep(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+function rateLimitWaitMs(message: string): number | null {
+  if (!/rate limit|429|tokens per minute|tpm/i.test(message)) return null;
+  const m = message.match(/try again in ([\d.]+)\s*s/i);
+  const sec = m ? Number(m[1]) : 12;
+  const ms = Number.isFinite(sec) ? Math.ceil(sec * 1000) + 500 : 12_500;
+  return Math.min(Math.max(ms, 1000), 25_000);
+}
+
 async function post(url: string, headers: Record<string, string>, body: unknown): Promise<Response> {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), timeoutMs());
@@ -33,24 +46,67 @@ async function post(url: string, headers: Record<string, string>, body: unknown)
   }
 }
 
+function groqModels(): string[] {
+  const preferred = (process.env["GROQ_MODEL"] ?? "").trim();
+  const list = preferred ? [preferred, ...GROQ_MODELS] : [...GROQ_MODELS];
+  return [...new Set(list.length ? list : [DEFAULT_GROQ])];
+}
+
 async function groqComplete(system: string, user: string): Promise<LlmResult> {
   const key = (process.env["GROQ_API_KEY"] ?? "").trim();
-  const model = (process.env["GROQ_MODEL"] ?? DEFAULT_GROQ).trim() || DEFAULT_GROQ;
   if (!key) throw new Error("GROQ_API_KEY missing");
-  const res = await post(GROQ_URL, { authorization: `Bearer ${key}` }, {
-    model,
-    temperature: 0,
-    response_format: { type: "json_object" },
-    messages: [
-      { role: "system", content: system },
-      { role: "user", content: user },
-    ],
-  });
-  const json = (await res.json()) as { choices?: { message?: { content?: string } }[]; error?: { message?: string } };
-  if (!res.ok) throw new Error(json.error?.message ?? `Groq HTTP ${res.status}`);
-  const text = json.choices?.[0]?.message?.content;
-  if (!text) throw new Error("Groq returned an empty reply");
-  return { text, provider: "groq", model };
+  const errors: string[] = [];
+  for (const model of groqModels()) {
+    const res = await post(GROQ_URL, { authorization: `Bearer ${key}` }, {
+      model,
+      temperature: 0,
+      response_format: { type: "json_object" },
+      messages: [
+        { role: "system", content: system },
+        { role: "user", content: user },
+      ],
+    });
+    const json = (await res.json()) as { choices?: { message?: { content?: string } }[]; error?: { message?: string } };
+    if (!res.ok) {
+      const msg = json.error?.message ?? `Groq HTTP ${res.status}`;
+      const waitMs = rateLimitWaitMs(msg);
+      if (waitMs != null) {
+        errors.push(`${model}: rate limited, retrying in ${waitMs}ms`);
+        await sleep(waitMs);
+        const retry = await post(GROQ_URL, { authorization: `Bearer ${key}` }, {
+          model,
+          temperature: 0,
+          response_format: { type: "json_object" },
+          messages: [
+            { role: "system", content: system },
+            { role: "user", content: user },
+          ],
+        });
+        const retryJson = (await retry.json()) as { choices?: { message?: { content?: string } }[]; error?: { message?: string } };
+        if (retry.ok) {
+          const text = retryJson.choices?.[0]?.message?.content;
+          if (text) return { text, provider: "groq", model };
+          errors.push(`${model}: empty reply after retry`);
+          continue;
+        }
+        const retryMsg = retryJson.error?.message ?? `Groq HTTP ${retry.status}`;
+        errors.push(`${model}: ${retryMsg}`);
+        if (/does not exist|do not have access|model_not_found|404/i.test(retryMsg)) continue;
+        // Try the next smaller model rather than failing the whole check.
+        continue;
+      }
+      errors.push(`${model}: ${msg}`);
+      if (/does not exist|do not have access|model_not_found|404/i.test(msg)) continue;
+      throw new Error(msg);
+    }
+    const text = json.choices?.[0]?.message?.content;
+    if (!text) {
+      errors.push(`${model}: empty reply`);
+      continue;
+    }
+    return { text, provider: "groq", model };
+  }
+  throw new Error(errors.join("; ") || "Groq returned no usable model");
 }
 
 async function geminiComplete(system: string, user: string): Promise<LlmResult> {

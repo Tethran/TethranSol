@@ -46,11 +46,13 @@ test.describe("Demo Mode walkthrough", () => {
 
     await switchRole(page, "provider");
     await expect(page.getByTestId("submit-delivery")).toBeVisible();
-    await page.getByLabel("GitHub PR or repo").fill("https://github.com/solana-foundation/solana-web3.js");
-    await page.getByLabel("Delivery note").fill("Demo delivery for the walkthrough.");
+    await page.getByLabel("GitHub PR or repo").fill("https://github.com/expressjs/express");
+    await page.getByLabel("Live URL").fill("https://expressjs.com");
+    await page.getByLabel("Delivery note").fill("Public Express repo and the official docs site.");
     await page.getByTestId("submit-delivery").click();
-    await expect(page.getByTestId("delivery-check")).toBeVisible({ timeout: 60_000 });
-    await expect(page.getByTestId("delivery-check")).toContainText(/AI unavailable|unavailable|unclear/i);
+    await expect(page.getByTestId("delivery-check")).toBeVisible({ timeout: 90_000 });
+    await expect(page.getByTestId("delivery-check")).not.toContainText(/AI unavailable — no GROQ_API_KEY/i);
+    await expect(page.getByTestId("delivery-check")).toContainText(/met|unmet/i);
     await shot(page, "04-delivery-check");
 
     await switchRole(page, "client");
@@ -99,9 +101,11 @@ test.describe("Demo Mode walkthrough", () => {
     await page.waitForURL(/\/app\/milestone\//);
 
     await switchRole(page, "provider");
-    await page.getByLabel("Delivery note").fill("Dispute-path delivery.");
+    await page.getByLabel("GitHub PR or repo").fill("https://github.com/expressjs/express");
+    await page.getByLabel("Live URL").fill("https://expressjs.com");
+    await page.getByLabel("Delivery note").fill("Dispute-path delivery of the same public docs.");
     await page.getByTestId("submit-delivery").click();
-    await expect(page.getByTestId("delivery-check")).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByTestId("delivery-check")).toBeVisible({ timeout: 90_000 });
 
     await switchRole(page, "client");
     await expect(page.getByTestId("open-dispute")).toBeVisible();
@@ -109,18 +113,19 @@ test.describe("Demo Mode walkthrough", () => {
     await expect(page.getByTestId("ask-ai-arbiter")).toBeVisible({ timeout: 60_000 });
     await shot(page, "11-disputed");
 
-    // AI arbiter should decline in fallback mode (confidence 0). Then vote as arbiter + client.
+    // AI arbiter should vote when the live verdict is a high-confidence pass or fail.
     await page.getByTestId("ask-ai-arbiter").click();
-    await expect(page.getByText(/declined|unavailable|confidence|could not|failed|AI arbiter/i).first()).toBeVisible({ timeout: 30_000 }).catch(() => {});
-
-    await switchRole(page, "arbiter");
-    await expect(page.getByTestId("arbiter-vote-release")).toBeVisible();
-    await page.getByTestId("arbiter-vote-release").click();
-    await expect(page.getByText(/vote recorded|Arbiter vote/i).first()).toBeVisible({ timeout: 60_000 }).catch(() => {});
+    await expect(page.getByText("AI arbiter vote submitted.")).toBeVisible({ timeout: 60_000 });
+    await page.getByTestId("ask-ai-arbiter").scrollIntoViewIfNeeded();
+    await shot(page, "11b-ai-arbiter-vote");
 
     await switchRole(page, "client");
-    await expect(page.getByTestId("client-vote-release")).toBeVisible();
-    await page.getByTestId("client-vote-release").click();
+    // Second of three votes, agreeing with a passing delivery (release). If the refund button is the only path, still complete 2-of-3.
+    if (await page.getByTestId("client-vote-release").isVisible().catch(() => false)) {
+      await page.getByTestId("client-vote-release").click();
+    } else if (await page.getByTestId("client-vote-refund").isVisible().catch(() => false)) {
+      await page.getByTestId("client-vote-refund").click();
+    }
     // After 2-of-3 agree, state should become Approved; release if the button appears.
     const releaseBtn = page.getByTestId("demo-settle");
     try {

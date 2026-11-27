@@ -869,7 +869,7 @@ export const api = {
     const invoiceId = newId("inv");
     const contract: StoredContract = {
       id,
-      title: "Demo: logo design",
+      title: "Demo: library documentation",
       providerName: "Demo Freelancer",
       clientName: "Demo Client",
       clientEmail: "demo@tethran.local",
@@ -881,9 +881,9 @@ export const api = {
       milestones: [{
         id: mid,
         milestoneId: randomMilestoneId(),
-        title: "Logo design",
+        title: "Library documentation",
         amountUsd: 100,
-        criteria: "Three distinct concepts; One concept refined with source files; A GitHub repo or live preview is shared",
+        criteria: "A public GitHub repository is shared; The README describes the project and how to install or use it; A live documentation or project website is reachable and refers to the same project",
         dueDate: new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10),
         invoiceId,
         evidence: [],
