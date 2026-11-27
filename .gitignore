@@ -1,0 +1,22 @@
+.anchor
+.DS_Store
+target
+**/*.rs.bk
+node_modules
+test-ledger
+.yarn
+.surfpool
+
+# App / local secrets
+**/.env
+**/.env.local
+app/node_modules
+app/.output
+app/dist
+app/e2e-artifacts
+*.pem
+
+# Solana keypairs stay local only (including the program keypair that
+# pins program id 2hjCkuL2dt6S5xSjPUNqKEx35gBovK7v6JPfmrdxuC9p).
+keys/*.json
+**/id.json

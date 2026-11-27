@@ -1,0 +1,626 @@
+// Solana-backed API used by the screens. On-chain actions go through the shared escrow client.
+// Contract metadata lives in this browser (localStorage). The Tethran HTTP backend is optional and unused here.
+import { PublicKey } from "@solana/web3.js";
+import {
+  fetchConfig,
+  fetchMilestone,
+  fetchReceipt,
+  mintTestUsdc,
+  createAndFund,
+  approve as onchainApprove,
+  dispute as onchainDispute,
+  castDecision,
+  release as onchainRelease,
+  refund as onchainRefund,
+  tokenBalance,
+  usdToBase,
+  baseToUsd,
+  explorerTx,
+  explorerAccount,
+  samePubkey,
+  platformFeeBase,
+  buildTransferWithMemo,
+  sendSigned,
+  isPubkey,
+} from "@escrow";
+import { buildPayActionUrl, dialToUrl } from "@actions";
+import { activeOffRampProvider, findBank, isNuban, type CashOutQuote } from "@offramp";
+import { ApiError } from "./http";
+import type {
+  ApprovalItem, AuditEntry, Contract, Country, Dispute, IdentityHold, Invoice, Limits, Milestone,
+  MilestoneStatus, Earnings, Proposal, Receipt, ReconRow, WalletActivity, WalletReview,
+} from "./types";
+import { findMilestone, loadContracts, loadDemoKeys, newId, patchMilestone, randomMilestoneId, upsertContract, type StoredContract, type StoredMilestone } from "@/solana/store";
+import { getConfig, readSession, requireWallet } from "@/solana/session";
+import { appPublicOrigin, envSettlement } from "@/solana/env";
+import { demoKeypair, type Via } from "./wallet";
+
+export const PROVIDER_ID = "prov-demo";
+export const EARNINGS_ID = "tethran_earnings";
+export const WALLET_USERS = [
+  { role: "client", name: "Connected wallet", as: "client" },
+  { role: "payee_amara", name: "Connected wallet", as: "freelancer" },
+] as const;
+export type WalletUser = (typeof WALLET_USERS)[number]["role"];
+
+const chainStatus = (state: unknown): MilestoneStatus | null => {
+  if (!state || typeof state !== "object") return null;
+  if ("funded" in state) return "Funded";
+  if ("approved" in state) return "Approved";
+  if ("disputed" in state) return "Disputed";
+  if ("released" in state) return "Paid out";
+  if ("refunded" in state) return "Refunded";
+  return null;
+};
+
+function screenMilestone(c: StoredContract, m: StoredMilestone, onchainState: MilestoneStatus | null): Milestone {
+  const live = onchainState !== null;
+  const status: MilestoneStatus = onchainState ?? "Draft";
+  const fee = Number((platformFeeBase(usdToBase(m.amountUsd)) * 100n) / 1_000_000n) / 100;
+  const row: Milestone = {
+    id: m.id,
+    contractId: c.id,
+    title: m.title,
+    amount: m.amountUsd,
+    fee,
+    status,
+    criteria: m.criteria,
+    dueDate: m.dueDate,
+    evidence: m.evidence,
+    live,
+    escrowTx: m.fundTx ?? null,
+    releaseTx: m.releaseTx ?? null,
+  };
+  if (m.releaseTx) {
+    row.payouts = [
+      { to: c.providerName, amount: Number((m.amountUsd * 95).toFixed(2)), rail: "usdc", simulated: false, tx: m.releaseTx, status: "confirmed" },
+      { to: "Tethran earnings (5%)", amount: Number((m.amountUsd * 0.05).toFixed(2)), rail: "usdc", simulated: false, tx: m.releaseTx, status: "confirmed", platformFee: true },
+    ];
+  }
+  return row;
+}
+
+function screenContract(c: StoredContract, statuses: Map<string, MilestoneStatus | null>): Contract {
+  return {
+    id: c.id,
+    title: c.title,
+    provider: c.providerName,
+    client: c.clientName,
+    country: c.country,
+    createdAt: c.createdAt,
+    status: "open",
+    milestones: c.milestones.map((m) => screenMilestone(c, m, statuses.get(m.id) ?? null)),
+  };
+}
+
+async function statusesFor(cs: StoredContract[]): Promise<Map<string, MilestoneStatus | null>> {
+  const { program } = readSession();
+  const map = new Map<string, MilestoneStatus | null>();
+  await Promise.all(cs.flatMap((c) => c.milestones.map(async (m) => {
+    const acc = await fetchMilestone(program, m.milestoneId);
+    map.set(m.id, chainStatus(acc?.state ?? null));
+  })));
+  return map;
+}
+
+async function contracts(): Promise<Contract[]> {
+  const stored = loadContracts();
+  const st = await statusesFor(stored);
+  return stored.map((c) => screenContract(c, st));
+}
+
+function invoiceFrom(c: StoredContract, m: StoredMilestone, paid: boolean): Invoice {
+  return {
+    id: m.invoiceId,
+    contractId: c.id,
+    milestoneId: m.id,
+    number: `TH-${m.invoiceId.slice(-8).toUpperCase()}`,
+    amount: m.amountUsd,
+    fee: Number((m.amountUsd * 0.05).toFixed(2)),
+    feePaidBy: "provider",
+    status: paid ? "Paid" : "Unpaid",
+    payLink: `/pay/${m.invoiceId}`,
+    issuedAt: c.createdAt.slice(0, 10),
+    provider: c.providerName,
+    client: c.clientName,
+    title: m.title,
+  };
+}
+
+async function connectedBalance(): Promise<number | null> {
+  const s = readSession();
+  if (!s.wallet) return null;
+  const raw = await tokenBalance(s.connection, s.mint, s.wallet.publicKey);
+  return baseToUsd(raw);
+}
+
+export const api = {
+  listContracts: contracts,
+  getContract: async (id: string) => (await contracts()).find((c) => c.id === id) ?? null,
+
+  getMilestone: async (id: string) => {
+    const hit = findMilestone(id);
+    if (!hit) return null;
+    const { program } = readSession();
+    const acc = await fetchMilestone(program, hit.milestone.milestoneId);
+    const st = chainStatus(acc?.state ?? null);
+    return {
+      milestone: screenMilestone(hit.contract, hit.milestone, st),
+      contract: screenContract(hit.contract, new Map([[hit.milestone.id, st]])),
+      proposal: null as Proposal | null,
+      history: [] as Proposal[],
+    };
+  },
+
+  setMilestoneStatus: async (id: string, status: MilestoneStatus) => {
+    const hit = findMilestone(id);
+    if (!hit) throw new ApiError("NOT_FOUND", "Milestone not found.");
+    const { session, wallet } = requireWallet();
+    if (!samePubkey(wallet.publicKey.toBase58(), hit.contract.client)) {
+      throw new ApiError("NOT_THE_CLIENT", "Only the client's wallet can approve or dispute.");
+    }
+    if (status === "Approved") {
+      const sig = await onchainApprove(session.program, wallet.publicKey, hit.milestone.milestoneId);
+      patchMilestone(id, { approveTx: sig });
+      return { tx: sig, explorer: explorerTx(sig, session.cfg.cluster, session.cfg.rpcUrl) };
+    }
+    if (status === "Disputed") {
+      const sig = await onchainDispute(session.program, wallet.publicKey, hit.milestone.milestoneId);
+      patchMilestone(id, { disputeTx: sig });
+      return { tx: sig, explorer: explorerTx(sig, session.cfg.cluster, session.cfg.rpcUrl) };
+    }
+    throw new ApiError("UNSUPPORTED", "Only approve or dispute can be done here.");
+  },
+
+  addEvidence: async (id: string, input: { note?: string; link?: string; files?: File[] }) => {
+    const hit = findMilestone(id);
+    if (!hit) throw new ApiError("NOT_FOUND", "Milestone not found.");
+    const item: import("./types").EvidenceItem = {
+      id: Date.now(),
+      note: input.note ?? "",
+      link: input.link ?? null,
+      at: new Date().toISOString(),
+      files: (input.files ?? []).map((f, i) => ({ id: i, name: f.name, size: f.size, mime: f.type, sha256: "", url: "" })),
+    };
+    patchMilestone(id, { evidence: [...hit.milestone.evidence, item] });
+  },
+  evidenceSummary: async (id: string) => {
+    const hit = findMilestone(id);
+    if (!hit || hit.milestone.evidence.length === 0) return "";
+    return hit.milestone.evidence.map((e) => e.note).filter(Boolean).join("\n");
+  },
+
+  listInvoices: async () => {
+    const stored = loadContracts();
+    const st = await statusesFor(stored);
+    return stored.flatMap((c) => c.milestones.map((m) => invoiceFrom(c, m, st.get(m.id) !== null && st.get(m.id) !== "Draft")));
+  },
+  getInvoice: async (id: string) => {
+    const hit = findMilestone(id);
+    if (!hit) return null;
+    const { program } = readSession();
+    const acc = await fetchMilestone(program, hit.milestone.milestoneId);
+    return invoiceFrom(hit.contract, hit.milestone, acc !== null);
+  },
+  payInvoice: async (id: string, _method = "connected") => {
+    const hit = findMilestone(id);
+    if (!hit) throw new ApiError("NOT_FOUND", "Invoice not found.");
+    const { session, wallet } = requireWallet();
+    if (!samePubkey(wallet.publicKey.toBase58(), hit.contract.client)) {
+      throw new ApiError("NOT_THE_CLIENT", "Only the client's wallet can fund this milestone.");
+    }
+    const timeout = hit.milestone.timeout || Math.floor(Date.now() / 1000) + 7 * 24 * 3600;
+    const sig = await createAndFund(session.program, wallet.publicKey, {
+      milestoneId: hit.milestone.milestoneId,
+      provider: new PublicKey(hit.contract.provider),
+      arbiter: new PublicKey(hit.contract.arbiter),
+      amount: usdToBase(hit.milestone.amountUsd),
+      timeoutUnix: timeout,
+    });
+    patchMilestone(id, { fundTx: sig });
+    return { simulated: false, tx: sig, explorer: explorerTx(sig, session.cfg.cluster, session.cfg.rpcUrl) };
+  },
+
+  listReceipts: async (): Promise<Receipt[]> => {
+    const stored = loadContracts();
+    const { program, cfg } = readSession();
+    const out: Receipt[] = [];
+    for (const c of stored) {
+      for (const m of c.milestones) {
+        const rec = await fetchReceipt(program, m.milestoneId);
+        if (!rec) continue;
+        out.push(receiptFrom(c, m, rec, cfg.cluster));
+      }
+    }
+    return out;
+  },
+  getReceipt: async (id: string): Promise<Receipt | null> => {
+    const hit = findMilestone(id);
+    if (!hit) return null;
+    const { program, cfg } = readSession();
+    const rec = await fetchReceipt(program, hit.milestone.milestoneId);
+    if (!rec) return null;
+    return receiptFrom(hit.contract, hit.milestone, rec, cfg.cluster);
+  },
+  verifyReceipt: async (id: string) => {
+    const r = await api.getReceipt(id);
+    return { valid: r !== null };
+  },
+
+  listRecon: async (): Promise<ReconRow[]> => {
+    const stored = loadContracts();
+    const st = await statusesFor(stored);
+    return stored.flatMap((c) => c.milestones.map((m) => {
+      const status = st.get(m.id);
+      const complete = status === "Paid out" || status === "Refunded";
+      return {
+        id: m.id,
+        invoice: m.invoiceId,
+        payment: m.fundTx ? m.fundTx.slice(0, 12) : null,
+        escrow: m.fundTx ? m.fundTx.slice(0, 12) : null,
+        payout: m.releaseTx ? m.releaseTx.slice(0, 12) : null,
+        receipt: status === "Paid out" ? "on-chain" : null,
+        country: c.country,
+        amount: m.amountUsd,
+        platformFee: Number((m.amountUsd * 0.05).toFixed(2)),
+        complete: !!complete,
+        gaps: complete ? [] : ["Awaiting on-chain settlement"],
+      };
+    }));
+  },
+
+  getTestUsdt: async (address: string) => {
+    const { session, wallet } = requireWallet();
+    const sig = await mintTestUsdc(session.program, wallet.publicKey, new PublicKey(address), usdToBase(100));
+    return { tx_hash: sig, note: `100 test USDC minted on ${session.cfg.cluster}.`, explorer: explorerTx(sig, session.cfg.cluster, session.cfg.rpcUrl) };
+  },
+  depositCall: async (milestoneId: string) => {
+    const hit = findMilestone(milestoneId);
+    if (!hit) throw new ApiError("NOT_FOUND", "Milestone not found.");
+    const cfg = getConfig();
+    return {
+      amountUsd: hit.milestone.amountUsd,
+      from: hit.contract.client,
+      recipient: { address: hit.contract.provider, name: "Escrow vault (freelancer is paid on release)" },
+      token_symbol: "test USDC",
+      cluster: cfg.cluster,
+    };
+  },
+  approveCall: async () => {
+    throw new ApiError("STUB", "Approval is a Solana transaction from the milestone page.");
+  },
+  confirmDeposit: async (_id: string, txHash: string) => ({ tx_hash: txHash }),
+
+  emails: async (): Promise<{
+    configured: boolean; provider: string | null; dailyCap: number; sentToday: number;
+    items: { id: number; to: string; subject: string; status: string; providerMessageId: string | null; error: string | null; createdAt: string; attempts: number; invoiceId: string | null; payUrl: string | null }[];
+  }> => ({ configured: false, provider: null, dailyCap: 0, sentToday: 0, items: [] }),
+  retryEmail: async (_id: number) => {
+    throw new ApiError("STUB", "Invoice email is not wired in the Solana demo.");
+  },
+  notifications: async (_role?: string): Promise<{ unread: number; items: { id: number; type: string; title: string; body: string; link: string; created_at: string; read_at: string | null }[] }> => ({ unread: 0, items: [] }),
+  markNotificationRead: async (_id: number, _role?: string) => ({}),
+  markAllNotificationsRead: async (_role?: string) => ({}),
+
+  earnings: async (): Promise<Earnings> => {
+    const { program, connection, mint, cfg } = readSession();
+    try {
+      const onchain = await fetchConfig(program);
+      const bal = await tokenBalance(connection, mint, onchain.feeRecipient);
+      const stored = loadContracts();
+      const lines = stored.flatMap((c) => c.milestones.filter((m) => m.releaseTx).map((m) => ({
+        milestoneId: m.id, title: m.title, gross: m.amountUsd, fee: Number((m.amountUsd * 0.05).toFixed(2)),
+        tx: m.releaseTx ?? null, status: "confirmed", at: c.createdAt,
+      })));
+      return {
+        label: "Platform fee (5%)",
+        address: onchain.feeRecipient.toBase58(),
+        balance: baseToUsd(bal),
+        totalCollected: lines.reduce((n, l) => n + l.fee, 0),
+        lines,
+      };
+    } catch {
+      return { label: "Platform fee (5%)", address: null, balance: null, totalCollected: 0, lines: [] };
+    }
+  },
+  reconCsvUrl: () => "",
+
+  listApprovals: async (): Promise<ApprovalItem[]> => [],
+  listIdentityHolds: async (): Promise<IdentityHold[]> => [],
+  decideApproval: async () => {
+    throw new ApiError("STUB", "The operator vault is not on Solana this weekend. Escrow releases pay the freelancer directly.");
+  },
+  decideIdentity: async () => {
+    throw new ApiError("STUB", "Identity hold is not enforced on-chain in this port.");
+  },
+  listAudit: async (): Promise<AuditEntry[]> => [],
+  getLimits: async (): Promise<Limits> => ({
+    perPayment: 0, softLimit: 0, daily: 0, taxReservePercent: 0, confidenceThreshold: 0, approvedPayees: [], version: 0,
+  }),
+
+  listDisputes: async (): Promise<Dispute[]> => {
+    const stored = loadContracts();
+    const { program } = readSession();
+    const out: Dispute[] = [];
+    for (const c of stored) {
+      for (const m of c.milestones) {
+        const acc = await fetchMilestone(program, m.milestoneId);
+        if (!acc || !("disputed" in (acc.state as object))) continue;
+        out.push({
+          milestoneId: m.id,
+          title: m.title,
+          amount: m.amountUsd,
+          timeout: Number(acc.timeout),
+          attestations: [
+            acc.clientVote !== null ? { signer: acc.client.toBase58(), kind: 0, releaseToProvider: !!acc.clientVote, at: "" } : null,
+            acc.providerVote !== null ? { signer: acc.provider.toBase58(), kind: 1, releaseToProvider: !!acc.providerVote, at: "" } : null,
+            acc.arbiterVote !== null ? { signer: acc.arbiter.toBase58(), kind: 2, releaseToProvider: !!acc.arbiterVote, at: "" } : null,
+          ].filter(Boolean) as Dispute["attestations"],
+        });
+      }
+    }
+    return out;
+  },
+
+  arbiterVote: async (milestoneId: string, releaseToProvider: boolean, via: Via = "wallet") => {
+    return vote(milestoneId, releaseToProvider, via, "arbiter");
+  },
+  clientVote: async (milestoneId: string, releaseToProvider: boolean) => {
+    return vote(milestoneId, releaseToProvider, "wallet", "client");
+  },
+
+  createContract: async (input: {
+    clientName: string;
+    clientEmail: string;
+    country: Country;
+    milestones: { title: string; amountUsd: number; criteria: string }[];
+    clientWallet?: WalletUser | "external";
+    providerAddress?: string;
+    arbiterAddress?: string;
+    providerName?: string;
+  }, _via: Via = "wallet") => {
+    const { wallet } = requireWallet();
+    const { isPubkey, parsePubkey } = await import("@escrow");
+    const { generateDemoKeys } = await import("@/solana/store");
+    let providerAddr = (input.providerAddress ?? "").trim();
+    let arbiterAddr = (input.arbiterAddress ?? "").trim();
+    if (!providerAddr || !arbiterAddr) {
+      const keys = generateDemoKeys();
+      if (!providerAddr) providerAddr = keys.provider;
+      if (!arbiterAddr) arbiterAddr = keys.arbiter;
+    }
+    parsePubkey(providerAddr, "Provider address");
+    parsePubkey(arbiterAddr, "Arbiter address");
+    const id = newId("ct");
+    const contract: StoredContract = {
+      id,
+      title: input.milestones[0]?.title ?? "Contract",
+      providerName: input.providerName ?? "Freelancer",
+      clientName: input.clientName,
+      clientEmail: input.clientEmail,
+      client: wallet.publicKey.toBase58(),
+      provider: providerAddr,
+      arbiter: arbiterAddr,
+      country: input.country,
+      createdAt: new Date().toISOString(),
+      milestones: input.milestones.map((m) => {
+        const mid = newId("ms");
+        const invoiceId = newId("inv");
+        return {
+          id: mid,
+          milestoneId: randomMilestoneId(),
+          title: m.title,
+          amountUsd: m.amountUsd,
+          criteria: m.criteria,
+          dueDate: new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10),
+          invoiceId,
+          evidence: [],
+          timeout: Math.floor(Date.now() / 1000) + 7 * 24 * 3600,
+        };
+      }),
+    };
+    upsertContract(contract);
+    return { contractId: id, invoiceId: contract.milestones[0]?.invoiceId };
+  },
+
+  demoSigner: async () => {
+    const keys = loadDemoKeys();
+    if (!keys) return null;
+    return { roles: { operator: "", arbiter: keys.arbiter, provider: keys.provider }, label: "Signed with a demo key in this browser" };
+  },
+  demoSettle: async (milestoneId: string) => {
+    const hit = findMilestone(milestoneId);
+    if (!hit) throw new ApiError("NOT_FOUND", "Milestone not found.");
+    const { session, wallet } = requireWallet();
+    const onchain = await fetchConfig(session.program);
+    const sig = await onchainRelease(session.program, wallet.publicKey, new PublicKey(hit.contract.provider), onchain.feeRecipient, hit.milestone.milestoneId);
+    patchMilestone(milestoneId, { releaseTx: sig });
+    return { tx: sig, explorer: explorerTx(sig, session.cfg.cluster, session.cfg.rpcUrl) };
+  },
+  setLimits: async () => {
+    throw new ApiError("STUB", "Vault spending limits are not part of the Solana escrow program.");
+  },
+  vaultCheck: async () => ({ ok: true, reason: "", perTxCap: 0, policyVersion: 0 }),
+  wallets: async () => ({ wallets: [] }),
+  reviewTransfer: async (): Promise<WalletReview> => {
+    throw new ApiError("STUB", "WDK send is not available on Solana.");
+  },
+  sendTransfer: async () => {
+    throw new ApiError("STUB", "WDK send is not available on Solana.");
+  },
+  transferStatus: async () => ({}),
+  payerWallet: async (_id?: string) => {
+    const bal = await connectedBalance();
+    return { name: "Connected wallet", balance: bal };
+  },
+  walletBalance: async (_role?: WalletUser) => connectedBalance(),
+  walletActivity: async (_role?: WalletUser): Promise<WalletActivity[]> => {
+    const stored = loadContracts();
+    const out: WalletActivity[] = [];
+    for (const c of stored) {
+      for (const m of c.milestones) {
+        if (m.fundTx) out.push({ kind: "send", direction: "out", amount: m.amountUsd, at: c.createdAt, txHash: m.fundTx, detail: `Funded escrow for ${m.title}`, simulated: false });
+        if (m.releaseTx) out.push({ kind: "payout", direction: "in", amount: Number((m.amountUsd * 0.95).toFixed(2)), at: c.createdAt, txHash: m.releaseTx, detail: `Released ${m.title} (net of 5% fee)`, simulated: false });
+      }
+    }
+    return out;
+  },
+  addFunds: async (_role: WalletUser, usd: number, _idem?: string) => {
+    const { session, wallet } = requireWallet();
+    const sig = await mintTestUsdc(session.program, wallet.publicKey, wallet.publicKey, usdToBase(usd));
+    return { tx: sig, explorer: explorerTx(sig, session.cfg.cluster, session.cfg.rpcUrl) };
+  },
+  providerBalance: async () => connectedBalance(),
+  provider: async () => {
+    const stored = loadContracts()[0];
+    const { cfg, mint } = readSession();
+    return {
+      provider_id: PROVIDER_ID,
+      chain_id: 0,
+      vault: "",
+      operator: "",
+      provider_address: stored?.provider ?? "",
+      payees: [] as { payee_id: string; name: string; rail: string; simulated: boolean }[],
+      cluster: cfg.cluster,
+      mint: mint.toBase58(),
+    };
+  },
+  countryProfiles: async () => ([
+    { code: "NG", name: "Nigeria", currency: "NGN", tax_identifiers: [{ field: "TIN", label: "Tax Identification Number (TIN)", required: true }], tax_rates: [] as { name: string; rate_bps: number }[], payout_rails: ["bank", "usdc"], note: "USDC in, cash out to naira coming next." },
+    { code: "KE", name: "Kenya", currency: "KES", tax_identifiers: [{ field: "KRA_PIN", label: "KRA PIN", required: true }], tax_rates: [] as { name: string; rate_bps: number }[], payout_rails: ["mpesa", "bank", "usdc"] },
+    { code: "GH", name: "Ghana", currency: "GHS", tax_identifiers: [{ field: "TIN", label: "TIN", required: true }], tax_rates: [] as { name: string; rate_bps: number }[], payout_rails: ["mtn_momo", "bank", "usdc"] },
+    { code: "ZA", name: "South Africa", currency: "ZAR", tax_identifiers: [{ field: "VAT_NUMBER", label: "VAT number", required: false }], tax_rates: [] as { name: string; rate_bps: number }[], payout_rails: ["bank", "usdc"] },
+  ]),
+
+  /** Permissionless on-chain release after approval. */
+  releaseMilestone: async (id: string) => api.demoSettle(id),
+  refundMilestone: async (id: string) => {
+    const hit = findMilestone(id);
+    if (!hit) throw new ApiError("NOT_FOUND", "Milestone not found.");
+    const { session, wallet } = requireWallet();
+    const sig = await onchainRefund(session.program, wallet.publicKey, new PublicKey(hit.contract.client), hit.milestone.milestoneId);
+    patchMilestone(id, { refundTx: sig });
+    return { tx: sig, explorer: explorerTx(sig, session.cfg.cluster, session.cfg.rpcUrl) };
+  },
+  explorerFor: (sig: string) => {
+    const cfg = getConfig();
+    return explorerTx(sig, cfg.cluster, cfg.rpcUrl);
+  },
+  accountExplorer: (addr: string) => {
+    const cfg = getConfig();
+    return explorerAccount(addr, cfg.cluster, cfg.rpcUrl);
+  },
+
+  payActionLinks: (id: string) => {
+    const hit = findMilestone(id);
+    if (!hit) throw new ApiError("NOT_FOUND", "Milestone not found.");
+    const origin = appPublicOrigin();
+    const actionUrl = buildPayActionUrl(origin, {
+      milestoneId: hit.milestone.milestoneId,
+      amountUsd: hit.milestone.amountUsd,
+      provider: hit.contract.provider,
+      arbiter: hit.contract.arbiter,
+      timeoutUnix: hit.milestone.timeout,
+      title: hit.milestone.title,
+      client: hit.contract.client,
+    });
+    return {
+      actionUrl,
+      blinkUrl: dialToUrl(actionUrl),
+      pageUrl: `${origin}/pay/${hit.milestone.invoiceId}`,
+    };
+  },
+
+  quoteCashOut: async (usdc: number): Promise<CashOutQuote> => {
+    try {
+      const res = await fetch(`/api/offramp/quote?usdc=${encodeURIComponent(String(usdc))}`);
+      if (res.ok) return (await res.json()) as CashOutQuote;
+    } catch {
+      // fall through to the client fetch (may hit CORS)
+    }
+    return activeOffRampProvider().quote(usdc);
+  },
+
+  listPayouts: () => activeOffRampProvider().list(),
+
+  cashOut: async (input: { usdc: number; bankCode: string; accountNumber: string; milestoneId?: string; quote?: CashOutQuote }) => {
+    const { session, wallet } = requireWallet();
+    if (!(input.usdc > 0)) throw new ApiError("AMOUNT", "Enter a USDC amount greater than zero.");
+    if (!isNuban(input.accountNumber)) throw new ApiError("ACCOUNT", "Enter a 10-digit Nigerian account number.");
+    const bank = findBank(input.bankCode);
+    if (!bank) throw new ApiError("BANK", "Choose a bank from the list.");
+    const bal = await tokenBalance(session.connection, session.mint, wallet.publicKey);
+    if (bal < usdToBase(input.usdc)) throw new ApiError("INSUFFICIENT", "Not enough test USDC in the connected wallet.");
+    const quote = input.quote ?? await api.quoteCashOut(input.usdc);
+    const settlementRaw = envSettlement();
+    let settlement: PublicKey;
+    if (settlementRaw && isPubkey(settlementRaw)) settlement = new PublicKey(settlementRaw);
+    else {
+      const onchain = await fetchConfig(session.program);
+      settlement = onchain.feeRecipient;
+    }
+    const provider = activeOffRampProvider();
+    const payout = provider.createPayout({
+      quote,
+      bank: { bankCode: bank.code, bankName: bank.name, accountNumber: input.accountNumber.trim() },
+      settlement: settlement.toBase58(),
+      memo: "tethran:payout:{id}",
+      ...(input.milestoneId ? { milestoneId: input.milestoneId } : {}),
+    });
+    try {
+      const tx = await buildTransferWithMemo(
+        session.connection,
+        wallet.publicKey,
+        session.mint,
+        settlement,
+        usdToBase(input.usdc),
+        payout.memo,
+      );
+      const signed = await wallet.signTransaction(tx);
+      const sig = await sendSigned(session.connection, signed);
+      const explorer = explorerTx(sig, session.cfg.cluster, session.cfg.rpcUrl);
+      return provider.markPaid(payout.id, sig, explorer);
+    } catch (e) {
+      provider.markFailed(payout.id, (e as Error).message);
+      throw e;
+    }
+  },
+};
+
+async function vote(milestoneId: string, releaseToProvider: boolean, via: Via, as: "client" | "arbiter" | "provider") {
+  const hit = findMilestone(milestoneId);
+  if (!hit) throw new ApiError("NOT_FOUND", "Milestone not found.");
+  const { session, wallet } = requireWallet();
+  let sig: string;
+  if (via === "demo") {
+    const role = as === "client" ? null : demoKeypair(as);
+    if (!role) throw new ApiError("DEMO_SIGNER", "No demo key for this role in this browser.");
+    const { nodeWallet, makeProgram, makeProvider } = await import("@escrow");
+    const program = makeProgram(makeProvider(session.cfg, nodeWallet(role), session.connection));
+    sig = await castDecision(program, role.publicKey, new PublicKey(hit.contract.client), hit.milestone.milestoneId, releaseToProvider, [role]);
+  } else {
+    sig = await castDecision(session.program, wallet.publicKey, new PublicKey(hit.contract.client), hit.milestone.milestoneId, releaseToProvider);
+  }
+  const acc = await fetchMilestone(session.program, hit.milestone.milestoneId);
+  const st = chainStatus(acc?.state ?? null);
+  const decided = st === "Approved" || st === "Refunded" || st === "Paid out";
+  const outcome = st === "Refunded" ? "refund" : decided ? "release" : "";
+  return { tx: sig, explorer: explorerTx(sig, session.cfg.cluster, session.cfg.rpcUrl), decided, outcome };
+}
+
+function receiptFrom(c: StoredContract, m: StoredMilestone, rec: { holder: PublicKey; amount: { toString(): string }; fee: { toString(): string }; mintedAt: { toNumber?: () => number } }, cluster: string): Receipt {
+  const minted = rec.mintedAt && typeof rec.mintedAt.toNumber === "function" ? rec.mintedAt.toNumber() : 0;
+  return {
+    id: m.id,
+    milestoneId: m.id,
+    milestoneTitle: m.title,
+    amount: baseToUsd(rec.amount.toString()),
+    date: minted ? new Date(minted * 1000).toISOString().slice(0, 10) : c.createdAt.slice(0, 10),
+    tokenId: "PDA",
+    contentHash: m.id,
+    txHash: m.releaseTx ?? "",
+    network: cluster === "devnet" ? "Solana devnet" : cluster === "localnet" ? "Local Solana validator" : `Solana ${cluster}`,
+    holder: rec.holder.toBase58(),
+    platformFee: baseToUsd(rec.fee.toString()),
+  };
+}
