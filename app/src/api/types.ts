@@ -209,7 +209,9 @@ export interface DeliveryCheck {
   confidence?: number;
   outcome?: string;
   summary?: string;
+  sources?: { kind: string; url: string; title: string; error?: string; fetchedVia?: string; changeSummary?: string }[];
 }
+
 
 /** One line of a demo wallet's recent activity. */
 export interface WalletActivity {

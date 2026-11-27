@@ -1,6 +1,10 @@
-# Tethran on Solana (Dev3pack Global Hackathon)
+# Tethran Solana
 
-On-chain milestone escrow for cross-border freelance work, ported to **Solana** for the Dev3pack Global Hackathon (29 Nov 2026).
+**Tethran** is a payout rail for freelance work on Solana: a client funds a milestone in SPL test USDC, the freelancer delivers, and payment releases only after on-chain approval or a 2-of-3 dispute. Each released milestone writes a Receipt PDA — a tokenized invoice (invoice number, amounts, parties) for that completed work. Built for the Dev3pack Global Hackathon (29 Nov 2026).
+
+- Live demo: [https://tethran-solana.vercel.app](https://tethran-solana.vercel.app)
+- Demo video: _Coming soon — paste the public URL here once the recording is uploaded._ (Main cut ≤ 3 minutes; a Pollar-track cut ≤ 2 minutes.)
+- Public repo: [https://github.com/Tethran/tethran-solana](https://github.com/Tethran/tethran-solana)
 
 This repo is a weekend port of [Tethran](https://github.com/Tethran/Tethran): the product UI is reused; the Ethereum/Solidity contracts are replaced by a new Anchor program on Solana.
 
@@ -80,6 +84,23 @@ If a write fails, resume with `--buffer <ADDRESS>`, or close leftover buffers to
 - Vault token account: `["vault", milestone_id]` (authority = milestone PDA)
 - Receipt: `["receipt", milestone_id]`
 
+### Payments, stablecoins, and tokenized invoices
+
+Tethran is a Solana payments app: milestone escrow and payouts use an SPL test-USDC mint (6 decimals), with Solana Actions / Blinks for pay-in links. On `release`, 95% goes to the freelancer's ATA and a 5% platform fee to the fee recipient; a Receipt PDA is written as an on-chain invoice for that real-world work (invoice number `INV-` + the first eight hex characters of the milestone id, gross / fee / net, bill-from and bill-to). The shareable page is `/receipt/:id`.
+
+## Solana libraries and SDKs
+
+The program and app make substantial use of:
+
+- **Anchor 1.2.2** — Rust program in `programs/tethran_escrow` and its IDL.
+- **`@anchor-lang/core` 1.2.2** — TypeScript client in `lib/escrow` (not `@coral-xyz/anchor` 0.32, which cannot load this IDL).
+- **`@solana/web3.js`** — connections, transactions, and Explorer links.
+- **`@solana/spl-token`** — mock USDC mint, associated token accounts, escrow vault, fee split, and the sandbox cash-out transfer.
+- **`@solana/wallet-adapter-react`**, **`-react-ui`**, Phantom and Solflare adapters — connect and sign.
+- **Solana Actions / Blinks** — `GET`/`POST` `/api/actions/pay` and `GET /actions.json` (Solana Pay-style links via [dial.to](https://dial.to)).
+- **Memo program** (`MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr`) — memo on the sandbox cash-out transfer.
+- **`@pollar/core` and `@pollar/react`** — optional freelancer wallet, social login, and stablecoin send/receive on Solana (see Pollar below).
+
 ## Quick start
 
 Prerequisites: Rust (1.89), Solana/Agave CLI, Anchor 1.2.2, Node 22+.
@@ -101,7 +122,7 @@ The app under `app/` is the pre-existing Tethran UI, rewired to the program:
 - Connect Phantom or Solflare. `ConnectionProvider` reads `VITE_SOLANA_RPC` / `VITE_SOLANA_CLUSTER`.
 - Program calls (via the shared client): `mint_test_usdc`, `create_and_fund`, `approve`, `dispute`, `cast_decision`, `release`, `refund`. The receipt page reads the Receipt PDA. Each transaction links to Solana Explorer (devnet cluster, or a custom local URL).
 - Addresses are compared and validated as case-sensitive base58 (`isPubkey` / `samePubkey`). Do not lowercase them.
-- Operator vault and WDK/Sepolia send are stubbed. Copy is Solana / test USDC. Product framing: a payout rail for Nigerian freelancers (USDC in, work approved or disputed on-chain, naira out next). The wallet and milestone pages have a **Cash out to naira** placeholder — there is no live off-ramp yet.
+- Operator vault and WDK/Sepolia send are stubbed. Copy is Solana / test USDC. Product framing: a payout rail for Nigerian freelancers (USDC in, work approved or disputed on-chain, naira out next). The wallet and milestone pages have **Payout with Pollar** (when a key is set) and a **Cash out to naira** sandbox. There is no live naira off-ramp.
 - Contract metadata lives in this browser (`localStorage`). The optional HTTP backend is unused on the on-chain path.
 
 ```bash
@@ -159,53 +180,44 @@ What actually happens:
 
 This is clearly labelled **Sandbox payout**. **No naira is sent to a real bank. There is no live naira off-ramp.**
 
-The flow goes through an `OffRampProvider` interface (`lib/offramp`):
+The flow goes through an `OffRampProvider` interface (`lib/offramp`). `SandboxNgnProvider` is the naira path used in the demo. The Pollar NGN provider stays unimplemented on purpose — Pollar does not offer a Nigerian naira off-ramp (see below).
 
-- `SandboxNgnProvider` — the implementation used in the demo.
-- `PollarProvider` — a stub only. Pollar's docs (docs.pollar.xyz, Nov 2026) list ramp providers for BRL, COP, MXN and BOB; the testnet sandbox anchor is for ARS, PEN and COP on Stellar, not NGN and not Solana USDC. There is no key-free NGN sandbox we could wire. A later integration can implement the same interface.
+## AI delivery check, Firecrawl, and arbiter
 
-## AI delivery check and arbiter
+At contract creation, each milestone has acceptance criteria (separate with `;` or new lines). The freelancer submits a GitHub PR/repo URL, an optional live site / docs / PDF URL, and notes. `POST /api/delivery/check` fetches GitHub via the public API and fetches the live URL with **Firecrawl v2** (`POST https://api.firecrawl.dev/v2/scrape`) when `FIRECRAWL_API_KEY` is set (markdown + HTML, with optional change-tracking). If the key is missing, the server falls back to a plain HTTP fetch and the UI does not claim Firecrawl. When a source was actually scraped by Firecrawl, the verdict card shows **Evidence fetched via Firecrawl**. If `GROQ_API_KEY` or `GEMINI_API_KEY` is present, an LLM scores each criterion against the cleaned evidence; otherwise the UI is clearly marked **AI unavailable** and the delivery is still recorded. The verdict JSON is stored off-chain; its SHA-256 is submitted on-chain with `submit_delivery` and copied onto the Receipt at release. Source metadata (including `fetchedVia`) is not part of the hash.
 
-At contract creation, each milestone has acceptance criteria (separate with `;` or new lines). The freelancer submits a GitHub PR/repo URL, an optional live URL, and notes. `POST /api/delivery/check` fetches the GitHub public API (and Firecrawl if `FIRECRAWL_API_KEY` is set, otherwise a plain HTML fetch). If `GROQ_API_KEY` or `GEMINI_API_KEY` is present, an LLM scores each criterion; otherwise the UI is clearly marked **AI unavailable** and the delivery is still recorded. The verdict JSON is stored off-chain; its SHA-256 is submitted on-chain with `submit_delivery` and copied onto the Receipt at release.
+Get a free Firecrawl key at [https://firecrawl.dev](https://firecrawl.dev) and set `FIRECRAWL_API_KEY` in the root `.env` and on Vercel (server-only; never prefix with `VITE_`).
 
 If the milestone's arbiter is the server-held AI key (`AI_ARBITER_KEYPAIR`) and confidence is at least `AI_ARBITER_MIN_CONFIDENCE` (default 0.7), `POST /api/delivery/arbitrate` can `cast_decision`. A human arbiter can always be set instead, and can still vote when the AI declines.
 
 ## Receipts, reputation and marketplace
 
-- `/receipt/:id` is a shareable receipt (gross, fee, net, parties, verdict hash, release transaction). `id` can be the local milestone id or the 32-byte hex on-chain id.
+- `/receipt/:id` is a shareable on-chain invoice (invoice number, bill-from / bill-to, gross, 5% fee, net, verdict hash, release transaction). `id` can be the local milestone id or the 32-byte hex on-chain id.
 - `/verdict/:hash` shows the stored verdict document.
 - `/u/:wallet` aggregates Receipt PDAs for that provider (jobs, earned, disputes, on-time) into a simple badge score.
-- `/market` lists skill listings by category, with starting prices in naira and an indicative USDC amount. **Hire** opens a prefilled contract. Demo seed listings are labelled. Storage is a JSON file, or Supabase when `SUPABASE_URL` and `SUPABASE_KEY` are set (schema in this section below).
+- `/market` lists skill listings by category, with starting prices in naira and an indicative USDC amount. **Hire** opens a prefilled contract. Demo seed listings are labelled. Listings, messages and verdicts are stored in a JSON file (`data/store.json`, or `TETHRAN_DATA_DIR` — on Vercel this is `/tmp/tethran-data`).
 - Each milestone has a simple polling message thread (not realtime).
 
-Supabase tables (optional, not required for the demo):
+## Pollar
 
-```sql
-create table listings (
-  id text primary key,
-  category text not null,
-  title text not null,
-  description text not null,
-  price_ngn integer not null,
-  portfolio_url text,
-  wallet text not null,
-  demo boolean not null default false,
-  created_at timestamptz not null default now()
-);
-create table messages (
-  id text primary key,
-  milestone_id text not null,
-  from_wallet text not null,
-  body text not null,
-  created_at timestamptz not null default now()
-);
-create table verdicts (
-  milestone_id text primary key,
-  hash text not null,
-  payload jsonb not null,
-  created_at timestamptz not null default now()
-);
-```
+**Product idea.** After a milestone is released, the freelancer holds test USDC on Solana. Tethran wants a wallet they can sign into without already having Phantom, plus a path to send/receive stablecoins and, later, cash out locally. Pollar is the payments layer we use for that wallet and settlement story.
+
+**User flow.**
+
+1. Client starts a contract and funds escrow in SPL test USDC (wallet adapter or Demo Mode, or a Blink pay link).
+2. Freelancer delivers (GitHub + live URL). The AI check may use Firecrawl evidence. Client approves, or a 2-of-3 dispute settles, then anyone can `release`.
+3. The Receipt PDA is the invoice for that work.
+4. On the wallet or paid-out milestone page, **Payout with Pollar**: sign in (email, Google or GitHub), open a Solana wallet, send or receive stablecoins, optionally open Pollar's local ramp.
+5. **Cash out to naira** remains a labelled sandbox. It is not a Pollar ramp, and it does not send naira to a real bank.
+
+**How Pollar is integrated.**
+
+- The app depends on `@pollar/core` and `@pollar/react` (0.12). A client-only island (`PollarWallet`) loads `PollarProvider` in the browser and uses `usePollar` for `openLoginModal`, `openSendModal`, `openReceiveModal`, `openWalletBalanceModal`, and `openRampModal`.
+- It is gated by `VITE_POLLAR_API_KEY`. Use a **Test** publishable key (`pub_testnet_…`) from [dashboard.pollar.xyz](https://dashboard.pollar.xyz) → Developers → API keys. Test mode uses **Solana devnet**. Add `https://tethran-solana.vercel.app` (and localhost when developing) under Developers → Websites.
+- An optional `POLLAR_SECRET_KEY` (`sec_testnet_…`) is for Pollar's Server API only; do not expose it to the client.
+- The Pollar MCP gateway (`https://mcp.api.pollar.xyz/mcp`) is for agent-assisted app setup (create the app, API keys, enable Solana and tokens). It uses a Personal Access Token (`pat_…`), not the publishable key, and is not on the runtime path.
+- Pollar's documented local ramps cover LatAm corridors (BRL, COP, MXN, BOB), not NGN. The UI never claims a live naira off-ramp. Tethran's escrow uses a **mock USDC mint** on devnet; Pollar send/receive uses the assets enabled on the Pollar app (typically official USDC). They are not the same token in this demo.
+- Without `VITE_POLLAR_API_KEY`, the island explains how to enable Pollar and the rest of the demo still works.
 
 ## Demo Mode
 

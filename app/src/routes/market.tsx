@@ -60,7 +60,7 @@ export function MarketPage() {
           <Link to="/"><Logo /></Link>
           <div className="flex flex-wrap gap-2">
             <TryDemoButton />
-            <PillLink to="/app" variant="ink">Open the app</PillLink>
+            <PillLink to="/app/contracts/new" variant="ink">Start a contract</PillLink>
           </div>
         </div>
         <h1 className="mt-10 text-4xl md:text-5xl"><span className="weight-light">Skill</span> marketplace.</h1>

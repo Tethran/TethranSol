@@ -3,7 +3,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { hashableVerdict, htmlToText, parseCriteria, parseGithubUrl, shouldAutoCast } from "@delivery";
+import { firecrawlConfigured, hashableVerdict, htmlToText, parseCriteria, parseGithubUrl, shouldAutoCast } from "@delivery";
+import { invoiceNumber } from "@/lib/program";
 import { badgeScore, MARKET_CATEGORIES } from "@market";
 import { jsonStore } from "../../../lib/store/json";
 
@@ -111,5 +112,19 @@ describe("json store adapter", () => {
       createdAt: new Date().toISOString(),
     });
     expect((await store.getVerdictByHash(v.hash))?.milestoneId).toBe(v.milestoneId);
+  });
+});
+
+describe("invoice numbers and Firecrawl gating", () => {
+  it("builds INV- from the first eight hex chars", () => {
+    expect(invoiceNumber("915beaebe665716ad0c077a6de66ce98")).toBe("INV-915BEAEB");
+    expect(invoiceNumber("")).toBe("INV-PDA");
+  });
+
+  it("does not claim Firecrawl when the API key is unset", () => {
+    const prev = process.env["FIRECRAWL_API_KEY"];
+    delete process.env["FIRECRAWL_API_KEY"];
+    expect(firecrawlConfigured()).toBe(false);
+    if (prev !== undefined) process.env["FIRECRAWL_API_KEY"] = prev;
   });
 });

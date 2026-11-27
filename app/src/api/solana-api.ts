@@ -41,6 +41,7 @@ import { appPublicOrigin, envSettlement } from "@/solana/env";
 import { demoKeypair, type Via } from "./wallet";
 import { badgeScore } from "@market";
 import { demoAction, enterDemo, isDemoActive, readDemo } from "@/solana/demo";
+import { invoiceNumber } from "@/lib/program";
 
 export const PROVIDER_ID = "prov-demo";
 export const EARNINGS_ID = "tethran_earnings";
@@ -702,6 +703,7 @@ export const api = {
     const verdict = (await res.json()) as {
       hash?: string; checks?: import("./types").DeliveryCheck["checks"]; agentMode?: string;
       error?: string; at?: string; confidence?: number; outcome?: string; summary?: string;
+      sources?: import("./types").DeliveryCheck["sources"];
     };
     if (!res.ok) throw new ApiError("CHECK_FAILED", verdict.error ?? "Delivery check failed");
     const deliveryCheck: import("./types").DeliveryCheck = {
@@ -713,6 +715,7 @@ export const api = {
       ...(verdict.confidence != null ? { confidence: verdict.confidence } : {}),
       ...(verdict.outcome ? { outcome: verdict.outcome } : {}),
       ...(verdict.summary ? { summary: verdict.summary } : {}),
+      ...(verdict.sources && verdict.sources.length ? { sources: verdict.sources } : {}),
     };
     patchMilestone(id, { deliveryCheck, ...(verdict.hash ? { verdictHash: verdict.hash } : {}) });
     let tx = "";
@@ -793,7 +796,7 @@ export const api = {
         milestoneTitle: "Completed job",
         amount,
         date: minted ? new Date(minted * 1000).toISOString().slice(0, 10) : "",
-        tokenId: "PDA",
+        tokenId: invoiceNumber(hex),
         contentHash: hash,
         txHash: "",
         network: cfg.cluster,
@@ -958,7 +961,7 @@ function receiptFrom(c: StoredContract, m: StoredMilestone, rec: ChainReceipt, c
     milestoneTitle: m.title,
     amount,
     date: minted ? new Date(minted * 1000).toISOString().slice(0, 10) : c.createdAt.slice(0, 10),
-    tokenId: "PDA",
+    tokenId: invoiceNumber(bytesToHex(m.milestoneId)),
     contentHash: hash && hash != zero ? hash : m.id,
     txHash: releaseTx ?? m.releaseTx ?? "",
     network: networkLabel(cluster),
@@ -988,7 +991,7 @@ function receiptFromChain(hex: string, rec: ChainReceipt, ms: { client?: PublicK
     milestoneTitle: "On-chain milestone",
     amount,
     date: minted ? new Date(minted * 1000).toISOString().slice(0, 10) : "",
-    tokenId: "PDA",
+    tokenId: invoiceNumber(hex),
     contentHash: hash && hash != zero ? hash : hex,
     txHash: "",
     network: networkLabel(cluster),

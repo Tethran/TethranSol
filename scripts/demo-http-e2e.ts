@@ -31,7 +31,7 @@ function verdictBrief(v: any) {
     model: v?.model,
     summary: v?.summary,
     checks: (v?.checks ?? []).map((c: any) => ({ criterion: c.criterion, status: c.status, reason: c.reason })),
-    sourceErrors: (v?.sources ?? []).filter((s: any) => s.error).map((s: any) => ({ kind: s.kind, url: s.url, error: s.error })),
+    sources: (v?.sources ?? []).map((s: any) => ({ kind: s.kind, url: s.url, fetchedVia: s.fetchedVia ?? null, error: s.error ?? null })),
   };
 }
 

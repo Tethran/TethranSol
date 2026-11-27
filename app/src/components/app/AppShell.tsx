@@ -1,11 +1,12 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { Gavel, Landmark, LayoutGrid, Settings, Store, Table2, Users, Wallet } from "lucide-react";
 import type { ReactNode } from "react";
-import { Logo, SimTag } from "@/components/tethran/ui";
+import { Logo, PillLink, SimTag } from "@/components/tethran/ui";
 import { cn } from "@/lib/utils";
 import { useRole } from "@/lib/role";
 import { Bell } from "@/components/app/Bell";
 import { ConnectWallet } from "@/components/app/ConnectWallet";
+import { ProgramFooter } from "@/components/app/ProgramFooter";
 
 const NAV = [
   { to: "/app/dashboard", label: "Home", icon: LayoutGrid },
@@ -33,6 +34,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             ))}
           </nav>
           <div className="flex items-center gap-2">
+            <PillLink to="/app/contracts/new" variant="ink" className="hidden sm:inline-flex">Start a contract</PillLink>
             <ConnectWallet />
             <Bell />
             <Link to="/app" className="inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-sm hover:border-ink" data-testid="switch-role"><Users className="size-4" aria-hidden /><span className="hidden sm:inline capitalize">{role}</span><span className="sr-only">: switch role</span></Link>
@@ -40,6 +42,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </header>
       <main className="mx-auto max-w-[1200px] px-4 py-6 md:py-10">{children}</main>
+      <footer className="mx-auto max-w-[1200px] px-4 pb-8">
+        <ProgramFooter />
+      </footer>
       <nav aria-label="App" className="fixed inset-x-3 bottom-3 z-40 flex touch-pan-x gap-1 overflow-x-auto rounded-3xl border bg-ink p-1 text-on-dark shadow-float lg:hidden">
         {NAV.map((n) => (
           <Link key={n.to} to={n.to} className={cn("flex min-h-12 min-w-[4.25rem] shrink-0 flex-col items-center justify-center rounded-full whitespace-nowrap text-[0.65rem]", path.startsWith(n.to) ? "bg-lime text-lime-ink" : "text-muted-dark")}>

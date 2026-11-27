@@ -2,7 +2,7 @@ import { fetchGithub } from "./github";
 import { hashableVerdict } from "./hash";
 import { completeJson, llmAvailable } from "./llm";
 import { fetchLive } from "./scrape";
-import { parseCriteria, type CriterionScore, type DeliveryInput, type DeliveryVerdict, type FetchedSource, type VerdictOutcome } from "./types";
+import { parseCriteria, type CriterionScore, type DeliveryInput, type DeliveryVerdict, type FetchedSource, type PublicSource, type VerdictOutcome } from "./types";
 import { loadRootEnv } from "../store/load-env";
 
 const SYSTEM = `You are scoring a freelance delivery against acceptance criteria for Tethran, a Solana milestone escrow.
@@ -15,6 +15,18 @@ Rules:
 - confidence is how sure you are (0 to 1). If any required source failed to load, keep confidence below 0.5.
 - Do not invent files or pages you did not see. Treat freelancer notes as claims, not proof.
 - Each reason must be one or two crisp sentences and must cite concrete evidence: a README heading, file name, short quote, or live-page text. Do not restate the criterion. Do not use filler such as "it seems", "overall", or "looks good".`;
+
+
+function publicSource(s: FetchedSource): PublicSource {
+  return {
+    kind: s.kind,
+    url: s.url,
+    title: s.title,
+    ...(s.error ? { error: s.error } : {}),
+    ...(s.fetchedVia ? { fetchedVia: s.fetchedVia } : {}),
+    ...(s.changeSummary ? { changeSummary: s.changeSummary } : {}),
+  };
+}
 
 function unavailable(input: DeliveryInput, sources: FetchedSource[], error: string): DeliveryVerdict {
   const checks: CriterionScore[] = parseCriteria(input.criteria).map((criterion) => ({
@@ -40,7 +52,7 @@ function unavailable(input: DeliveryInput, sources: FetchedSource[], error: stri
   };
   return {
     ...base,
-    sources: sources.map((s) => ({ kind: s.kind, url: s.url, title: s.title, ...(s.error ? { error: s.error } : {}) })),
+    sources: sources.map(publicSource),
     provider: null,
     model: null,
     error,
@@ -174,7 +186,7 @@ ${sourceBlock || "(no GitHub or live URL fetched)"}`;
     };
     return {
       ...base,
-      sources: sources.map((s) => ({ kind: s.kind, url: s.url, title: s.title, ...(s.error ? { error: s.error } : {}) })),
+      sources: sources.map(publicSource),
       provider: llm.provider,
       model: llm.model,
       error: null,

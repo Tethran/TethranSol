@@ -9,6 +9,7 @@ interface ImportMetaEnv {
   readonly VITE_PUBLIC_URL?: string;
   readonly VITE_OFFRAMP_SETTLEMENT?: string;
   readonly VITE_USDC_NGN_RATE?: string;
+  readonly VITE_POLLAR_API_KEY?: string;
 }
 
 interface ImportMeta {

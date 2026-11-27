@@ -61,7 +61,7 @@ function TrustPage() {
               </li>
             ))}
           </ol>
-          <div className="mt-14"><PillLink to="/app" variant="lime" size="lg">Open the app</PillLink></div>
+          <div className="mt-14"><PillLink to="/app/contracts/new" variant="lime" size="lg">Start a contract</PillLink></div>
         </div>
       </section>
     </main>

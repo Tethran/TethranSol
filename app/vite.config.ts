@@ -63,13 +63,14 @@ export default defineConfig(({ command }) => ({
   // Bundle wallet-adapter into the SSR graph so the Vercel function does not
   // need those packages at runtime. Externalizing them caused ERR_MODULE_NOT_FOUND.
   optimizeDeps: { include: ["buffer"] },
+  ssr: { external: ["@pollar/react", "@pollar/core"] },
   server: { port: 3000, strictPort: true, host: "localhost", watch: { ignored: ["**/e2e-artifacts/**"] } },
   preview: { port: 3000, strictPort: true, host: "localhost" },
   plugins: [
     clientBufferShim(),
     tsConfigPaths(),
     tanstackStart({ router: { codeSplittingOptions: { defaultBehavior: [] } } }),
-    ...(command === "build" ? [nitro({ preset: process.env["VERCEL"] ? "vercel" : "node-server", rollupConfig: { external: [/^@reown\//, /^@coinbase\//, /^@walletconnect\//, /^@x402\//] } } as never)] : []),
+    ...(command === "build" ? [nitro({ preset: process.env["VERCEL"] ? "vercel" : "node-server", rollupConfig: { external: [/^@reown\//, /^@coinbase\//, /^@walletconnect\//, /^@x402\//, /^@pollar\//] } } as never)] : []),
     viteReact(),
     tailwindcss(),
   ],

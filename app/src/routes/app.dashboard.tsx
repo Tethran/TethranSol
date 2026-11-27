@@ -33,7 +33,7 @@ function FreelancerHome() {
   return (
     <div>
       <PageHead eyebrow={name} light="Welcome back," title={name + "."}>
-        <div className="flex flex-wrap gap-2"><PillLink to="/app/contracts/new" variant="ink">Create contract</PillLink><TryDemoButton /></div>
+        <div className="flex flex-wrap gap-2"><PillLink to="/app/contracts/new" variant="ink">Start a contract</PillLink><TryDemoButton /></div>
       </PageHead>
       <div className="dark relative overflow-hidden rounded-[var(--radius-sheet)] bg-ink p-6 text-on-dark md:p-10">
         <Object3D name="coin" className="absolute -right-6 -bottom-6 size-44 md:size-64" decorative />
@@ -51,7 +51,7 @@ function FreelancerHome() {
         <section>
           <h2 className="text-2xl">Active milestones</h2>
           <div className="mt-4">
-            <Async q={contracts} empty={<EmptyBlock title="No milestones yet. Create a contract to start."><PillLink to="/app/contracts/new">Create contract</PillLink></EmptyBlock>}>
+            <Async q={contracts} empty={<EmptyBlock title="No milestones yet. Create a contract to start."><PillLink to="/app/contracts/new">Start a contract</PillLink></EmptyBlock>}>
               {(cs) => (
                 <ul className="grid gap-3">
                   {cs.flatMap((c) => c.milestones.filter((m) => m.live).map((m) => (
@@ -90,7 +90,7 @@ function FreelancerHome() {
               </Async>
             </div>
           </section>
-          <Link to="/app/contracts/new" className="flex min-h-14 items-center justify-center gap-2 rounded-[var(--radius-card)] border border-dashed text-muted-foreground hover:border-ink hover:text-ink"><Plus className="size-4" aria-hidden />New contract</Link>
+          <Link to="/app/contracts/new" className="flex min-h-14 items-center justify-center gap-2 rounded-[var(--radius-card)] border border-dashed text-muted-foreground hover:border-ink hover:text-ink"><Plus className="size-4" aria-hidden />Start a contract</Link>
         </aside>
       </div>
     </div>

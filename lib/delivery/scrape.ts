@@ -41,26 +41,61 @@ function decode(s: string): string {
     .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)));
 }
 
-async function firecrawl(url: string): Promise<FetchedSource | null> {
+export function firecrawlConfigured(): boolean {
+  return Boolean((process.env["FIRECRAWL_API_KEY"] ?? "").trim());
+}
+
+type FirecrawlFormat = string | { type: string };
+
+type FirecrawlData = {
+  success?: boolean;
+  data?: {
+    markdown?: string;
+    html?: string;
+    metadata?: { title?: string; statusCode?: number; error?: string };
+    changeTracking?: { changeStatus?: string; visibility?: string; diff?: string };
+  };
+  error?: string;
+};
+
+const FIRECRAWL_SCRAPE = "https://api.firecrawl.dev/v2/scrape";
+
+async function firecrawlRequest(url: string, formats: FirecrawlFormat[]): Promise<{ ok: boolean; status: number; json: FirecrawlData | null }> {
   const key = (process.env["FIRECRAWL_API_KEY"] ?? "").trim();
-  if (!key) return null;
-  const res = await fetch("https://api.firecrawl.dev/v1/scrape", {
+  const res = await fetch(FIRECRAWL_SCRAPE, {
     method: "POST",
     headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
-    body: JSON.stringify({ url, formats: ["markdown", "html"] }),
+    body: JSON.stringify({ url, formats }),
   });
-  const json = (await res.json().catch(() => null)) as {
-    success?: boolean;
-    data?: { markdown?: string; html?: string; metadata?: { title?: string } };
-    error?: string;
-  } | null;
-  if (!res.ok || !json?.success) {
-    return { kind: "live", url, title: "", text: "", error: `Firecrawl failed (${res.status}): ${json?.error ?? "unknown"}` };
+  const json = (await res.json().catch(() => null)) as FirecrawlData | null;
+  return { ok: res.ok, status: res.status, json };
+}
+
+async function firecrawl(url: string): Promise<FetchedSource | null> {
+  if (!firecrawlConfigured()) return null;
+  // v2 changeTracking is an object format and requires markdown in the same request.
+  let { ok, status, json } = await firecrawlRequest(url, ["markdown", "html", { type: "changeTracking" }]);
+  if (!ok && /format|changeTracking|unknown|invalid/i.test(String(json?.error ?? ""))) {
+    ({ ok, status, json } = await firecrawlRequest(url, ["markdown", "html"]));
+  }
+  if (!ok || !json?.success) {
+    return { kind: "live", url, title: "", text: "", error: `Firecrawl failed (${status}): ${json?.error ?? "unknown"}`, fetchedVia: "firecrawl" };
   }
   const md = json.data?.markdown ?? "";
   const html = json.data?.html ?? "";
   const extracted = md.trim() ? { title: json.data?.metadata?.title ?? "", text: clip(md) } : htmlToText(html);
-  return { kind: "live", url, title: extracted.title || json.data?.metadata?.title || url, text: extracted.text };
+  const track = json.data?.changeTracking;
+  const changeSummary = track && (track.changeStatus || track.diff)
+    ? `change ${track.changeStatus ?? "recorded"}${track.diff ? `: ${String(track.diff).slice(0, 180)}` : ""}`
+    : undefined;
+  return {
+    kind: "live",
+    url,
+    title: extracted.title || json.data?.metadata?.title || url,
+    text: extracted.text,
+    fetchedVia: "firecrawl",
+    ...(changeSummary ? { changeSummary } : {}),
+  };
 }
 
 export async function fetchLive(raw: string): Promise<FetchedSource> {
@@ -75,11 +110,11 @@ export async function fetchLive(raw: string): Promise<FetchedSource> {
         return fc;
       }
     }
-    const res = await fetch(url, { headers: { "user-agent": UA, accept: "text/html,application/xhtml+xml" }, redirect: "follow" });
+    const res = await fetch(url, { headers: { "user-agent": UA, accept: "text/html,application/xhtml+xml,application/pdf" }, redirect: "follow" });
     const html = await res.text();
-    if (!res.ok) return { kind: "live", url, title: "", text: "", error: `Live URL fetch failed (${res.status})` };
+    if (!res.ok) return { kind: "live", url, title: "", text: "", error: `Live URL fetch failed (${res.status})`, fetchedVia: "http" };
     const extracted = htmlToText(html);
-    return { kind: "live", url, title: extracted.title || url, text: extracted.text };
+    return { kind: "live", url, title: extracted.title || url, text: extracted.text, fetchedVia: "http" };
   } catch (e) {
     return { kind: "live", url, title: "", text: "", error: (e as Error).message };
   }

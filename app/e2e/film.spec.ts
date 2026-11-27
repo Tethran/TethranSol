@@ -157,7 +157,7 @@ test("final film", async ({ browser }) => {
       await say("Home", "Home");
       await hold(1500);
       await say(undefined, "creates a contract for Kofi Mensah Ltd");
-      await af.click(ap.getByRole("link", { name: "Create contract" }).first());
+      await af.click(ap.getByRole("link", { name: "Start a contract" }).first());
       await ready(ap);
       await expect(ap.getByText("Step 1 of 4")).toBeVisible({ timeout: 60_000 });
       await af.type(ap.getByLabel("Client email"), CLIENT_EMAIL);

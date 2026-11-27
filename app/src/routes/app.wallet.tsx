@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { api, WALLET_USERS, type WalletUser } from "@/api";
 import { PageHead } from "@/components/app/AppShell";
 import { CashOutNaira } from "@/components/app/CashOutNaira";
+import { PollarWallet } from "@/components/app/PollarWallet";
 import { TxLink } from "@/components/app/TxLink";
 import { Async, useApi } from "@/components/app/demo-state";
 import { Card, SimTag, usd } from "@/components/tethran/ui";
@@ -82,7 +83,8 @@ function WalletPage() {
           <p className="mt-2 text-xs text-muted-foreground">On-chain faucet. 1 USD = 1 test USDC (6 decimals). You need a little SOL in the same wallet to pay the network fee.</p>
         </Card>
       </div>
-      <section className="mt-8">
+      <section className="mt-8 grid gap-4">
+        <PollarWallet />
         <CashOutNaira />
       </section>
       <section className="mt-8">

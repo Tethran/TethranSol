@@ -73,7 +73,7 @@ test.describe("Demo Mode walkthrough", () => {
 
     await page.getByTestId("view-receipt").click();
     await page.waitForURL(/\/receipt\//);
-    await expect(page.getByText(/receipt/i).first()).toBeVisible();
+    await expect(page.getByText(/invoice receipt|receipt/i).first()).toBeVisible();
     await shot(page, "07-receipt");
 
     const provider = "EijQXLDbuNRUhAEc7F3AdeL1LLMcmyBkpXqPLSXQP7oN";

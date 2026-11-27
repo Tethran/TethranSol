@@ -6,6 +6,8 @@ import { Object3D } from "@/components/tethran/Object3D";
 import { Details, Logo, PillButton, Ticket, usd } from "@/components/tethran/ui";
 import type { Receipt } from "@/api/types";
 import { AccountLink, TxLink } from "@/components/app/TxLink";
+import { ProgramFooter } from "@/components/app/ProgramFooter";
+import { invoiceNumber } from "@/lib/program";
 
 export const Route = createFileRoute("/receipt/$id")({
   head: ({ params }) => ({
@@ -38,14 +40,21 @@ function ReceiptPage() {
         : r === null ? <p className="mt-16 text-center text-lg">No receipt with this ID. Check the link, or open it from a wallet that funded this milestone.</p>
         : (
           <>
-            <h1 className="display-section mt-12"><span className="weight-light">Milestone</span> receipt.</h1>
+            <h1 className="display-section mt-12"><span className="weight-light">Invoice</span> receipt.</h1>
             <Ticket className="mt-8"
               main={
                 <div>
-                  <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted-foreground">Receipt {r.tokenId}</p>
+                  <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted-foreground">Invoice {r.tokenId && r.tokenId !== "PDA" ? r.tokenId : invoiceNumber(r.milestoneHex, r.tokenId)}</p>
                   <p className="mt-4 text-2xl font-medium">{r.milestoneTitle}</p>
                   <p className="mt-6 font-display text-6xl font-semibold tracking-[-0.05em]">{usd(r.amount)}</p>
                   <p className="mt-1 text-sm text-muted-foreground">{r.timestamp ? new Date(r.timestamp).toLocaleString() : r.date} · {r.network}</p>
+                  {(r.provider || r.holder || r.client) && (
+                    <p className="mt-4 text-sm text-muted-foreground">
+                      { (r.provider || r.holder) ? <>Bill from <span className="font-mono text-ink">{r.provider ?? r.holder}</span></> : null }
+                      { (r.provider || r.holder) && r.client ? <span> · </span> : null }
+                      { r.client ? <>Bill to <span className="font-mono text-ink">{r.client}</span></> : null }
+                    </p>
+                  )}
                 </div>
               }
               stub={<div className="flex h-full items-center justify-center"><div className="animate-seal"><Object3D name="receipt" className="size-36" decorative /></div></div>}
@@ -56,14 +65,15 @@ function ReceiptPage() {
               {v === "valid" && <span className="flex items-center gap-2 rounded-full bg-lime px-4 py-2 text-lime-ink animate-lime-pulse"><CheckCircle2 className="size-4" aria-hidden />Matches the Receipt PDA on Solana</span>}
               {v === "invalid" && <span className="text-danger">This receipt doesn't match. Don't trust it.</span>}
             </div>
-            <p className="mt-6 flex items-center gap-2 text-sm text-muted-foreground"><ShieldCheck className="size-4" aria-hidden />On-chain amounts, parties and verdict hash. No personal data is stored on the program.</p>
+            <p className="mt-6 flex items-center gap-2 text-sm text-muted-foreground"><ShieldCheck className="size-4" aria-hidden />On-chain invoice for completed work: amounts, parties and verdict hash. No personal data is stored on the program.</p>
             <div className="mt-6">
               <Details rows={[
+                ["Invoice number", r.tokenId && r.tokenId !== "PDA" ? r.tokenId : invoiceNumber(r.milestoneHex, r.tokenId)],
                 ["Gross", usd(r.amount)],
                 ["Platform fee (5%)", usd(r.platformFee ?? 0)],
                 ["Net to freelancer", usd(r.net ?? (r.amount - (r.platformFee ?? 0)))],
-                ...(r.client ? [["Client", r.client] as [string, string]] : []),
-                ...(r.provider || r.holder ? [["Provider", r.provider ?? r.holder ?? ""] as [string, string]] : []),
+                ...(r.client ? [["Bill to (client)", r.client] as [string, string]] : []),
+                ...(r.provider || r.holder ? [["Bill from (freelancer)", r.provider ?? r.holder ?? ""] as [string, string]] : []),
                 ["Network", r.network],
                 ["Released", r.timestamp ? new Date(r.timestamp).toLocaleString() : r.date],
                 ...(r.disputed != null ? [["Disputed", r.disputed ? "Yes" : "No"] as [string, string]] : []),
@@ -77,6 +87,7 @@ function ReceiptPage() {
               <p className="mt-3 text-sm">Verdict hash <Link to="/verdict/$hash" params={{ hash: r.verdictHash }} className="font-mono underline break-all">{r.verdictHash}</Link></p>
             )}
             {r.milestoneHex && <p className="mt-2 font-mono text-xs text-muted-foreground break-all">Milestone id {r.milestoneHex}</p>}
+            <div className="mt-12"><ProgramFooter /></div>
           </>
         )}
       </div>

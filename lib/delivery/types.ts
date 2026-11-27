@@ -22,7 +22,20 @@ export interface FetchedSource {
   title: string;
   text: string;
   error?: string;
+  /** How the text was obtained. */
+  fetchedVia?: "firecrawl" | "http" | "github-api";
+  /** Short note when Firecrawl change-tracking reports a diff. */
+  changeSummary?: string;
 }
+
+export type PublicSource = {
+  kind: string;
+  url: string;
+  title: string;
+  error?: string;
+  fetchedVia?: FetchedSource["fetchedVia"];
+  changeSummary?: string;
+};
 
 export interface DeliveryVerdict {
   milestoneId: string;
@@ -31,7 +44,7 @@ export interface DeliveryVerdict {
   githubUrl: string;
   liveUrl: string;
   notes: string;
-  sources: { kind: string; url: string; title: string; error?: string }[];
+  sources: PublicSource[];
   checks: CriterionScore[];
   outcome: VerdictOutcome;
   confidence: number;

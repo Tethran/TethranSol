@@ -14,7 +14,7 @@ export function Nav() {
           <Link to="/trust" className="hover:text-ink">Trust</Link>
           <a href="#faq" className="hover:text-ink">FAQ</a>
         </div>
-        <div className="flex items-center gap-2"><TryDemoButton /><PillLink to="/app" variant="ink">Open the app</PillLink></div>
+        <div className="flex items-center gap-2"><TryDemoButton /><PillLink to="/app/contracts/new" variant="ink">Start a contract</PillLink></div>
       </nav>
     </header>
   );

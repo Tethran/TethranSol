@@ -8,7 +8,7 @@ export * from "./rates";
 export { sandboxNgnProvider } from "./sandbox";
 export { pollarProvider } from "./pollar";
 
-/** The demo always uses the sandbox. Pollar is exported as a stub only. */
+/** The demo always uses the sandbox for naira. Pollar NGN is not available; the SDK wallet lives in the app. */
 export function activeOffRampProvider(_env: Record<string, string | undefined> = {}): OffRampProvider {
   return sandboxNgnProvider;
 }

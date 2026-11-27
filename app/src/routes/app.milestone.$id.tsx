@@ -10,6 +10,7 @@ import { Async, EmptyBlock, LIVE, useApi } from "@/components/app/demo-state";
 import { useDemoSigner } from "@/components/app/SignChoice";
 import { Amount, Card, DecisionChip, PillButton, ReasonList, SimTag, StatusChip, usd } from "@/components/tethran/ui";
 import { CashOutNaira } from "@/components/app/CashOutNaira";
+import { PollarWallet } from "@/components/app/PollarWallet";
 import { ContractThread } from "@/components/app/ContractThread";
 import { SharePayLink } from "@/components/app/SharePayLink";
 import { TxLink } from "@/components/app/TxLink";
@@ -71,6 +72,11 @@ function MilestonePage() {
             <div>
               <PageHead eyebrow={c.title} title={m.title}><StatusChip status={st} /></PageHead>
               <Card><Amount value={m.amount} fee={m.fee} /><p className="mt-4 text-sm text-muted-foreground">Done when: {m.criteria}</p></Card>
+              {(st === "Funded" || st === "In review" || st === "Disputed") && (
+                <p data-testid="timeout-refund-note" className="mt-4 text-sm text-muted-foreground">
+                  If the client never approves, you can open a dispute, or after the timeout anyone can refund the full escrow to the client (no platform fee).
+                </p>
+              )}
               <ol className="mt-8 grid gap-0" aria-label="Timeline">
                 {TL.map((t, k) => { const done = t.at.includes(st); return (
                   <li key={t.label} className="flex gap-4">
@@ -106,7 +112,8 @@ function MilestonePage() {
               )}
               {st === "Paid out" && (
                 <div className="mt-6 grid gap-4">
-                  <Link to="/receipt/$id" params={{ id: m.deliveryCheck?.hash ? m.id : m.id }} data-testid="view-receipt" className="inline-flex items-center gap-1 text-sm underline">View the on-chain receipt<ArrowUpRight className="size-4" aria-hidden /></Link>
+                  <Link to="/receipt/$id" params={{ id: m.deliveryCheck?.hash ? m.id : m.id }} data-testid="view-receipt" className="inline-flex items-center gap-1 text-sm underline">View the on-chain invoice receipt<ArrowUpRight className="size-4" aria-hidden /></Link>
+                  <PollarWallet />
                   <CashOutNaira milestoneId={m.id} defaultAmount={Number((m.amount * 0.95).toFixed(2))} />
                 </div>
               )}
@@ -143,7 +150,7 @@ function MilestonePage() {
                     run(() => api.submitDelivery(m.id, { notes: note.trim(), githubUrl: githubUrl.trim(), liveUrl: liveUrl.trim(), files }), "Delivery submitted. The AI checked it against the criteria (or marked AI unavailable).").then(() => { setNote(""); setGithubUrl(""); setLiveUrl(""); setFiles([]); });
                   }}>
                     <input aria-label="GitHub PR or repo" type="url" inputMode="url" value={githubUrl} onChange={(e) => setGithubUrl(e.target.value)} placeholder="GitHub PR or repo URL" className="h-11 rounded-[var(--radius-input)] border bg-background px-3 text-sm" />
-                    <input aria-label="Live URL" type="url" inputMode="url" value={liveUrl} onChange={(e) => setLiveUrl(e.target.value)} placeholder="Live preview URL (optional)" className="h-11 rounded-[var(--radius-input)] border bg-background px-3 text-sm" />
+                    <input aria-label="Live URL" type="url" inputMode="url" value={liveUrl} onChange={(e) => setLiveUrl(e.target.value)} placeholder="Live site, docs or PDF URL (optional)" className="h-11 rounded-[var(--radius-input)] border bg-background px-3 text-sm" />
                     <textarea aria-label="Delivery note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Notes (optional)" className="min-h-24 rounded-[var(--radius-input)] border bg-background p-3 text-sm" />
                     <label className="grid gap-1 text-sm">
                       <span className="text-muted-foreground">Files (optional): up to 5, 10 MB each; txt, md, csv, json, pdf, png, jpg, webp, gif, zip</span>
@@ -177,6 +184,21 @@ function MilestonePage() {
                       </li>
                     ))}
                   </ul>
+                  {m.deliveryCheck.sources?.some((s) => s.fetchedVia === "firecrawl") && (
+                    <p data-testid="firecrawl-evidence" className="mt-3 text-sm font-medium">Evidence fetched via Firecrawl</p>
+                  )}
+                  {m.deliveryCheck.sources && m.deliveryCheck.sources.length > 0 && (
+                    <ul className="mt-2 grid gap-1 text-xs text-muted-foreground">
+                      {m.deliveryCheck.sources.map((s, i) => (
+                        <li key={i}>
+                          {s.title || s.kind}: <a href={s.url} target="_blank" rel="noreferrer" className="underline break-all">{s.url}</a>
+                          {s.fetchedVia === "firecrawl" ? " · Firecrawl" : ""}
+                          {s.changeSummary ? ` · ${s.changeSummary}` : ""}
+                          {s.error ? ` · ${s.error}` : ""}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                   {m.deliveryCheck.summary && <p className="mt-3 text-sm">{m.deliveryCheck.summary}</p>}
                   {m.deliveryCheck.hash && <p className="mt-2 font-mono text-xs break-all">Verdict hash <Link to="/verdict/$hash" params={{ hash: m.deliveryCheck.hash }} className="underline">{m.deliveryCheck.hash}</Link></p>}
                   {m.deliveryCheck.error && <p className="mt-2 text-xs text-muted-foreground">The check could not finish ({m.deliveryCheck.error}); each criterion is shown as unclear.</p>}

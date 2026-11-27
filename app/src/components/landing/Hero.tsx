@@ -1,7 +1,7 @@
 import { BadgeCheck, CheckCircle2, FileSignature, Lock } from "lucide-react";
 import { Object3D } from "@/components/tethran/Object3D";
 import { WordReveal } from "@/components/tethran/Reveal";
-import { PillLink, pill } from "@/components/tethran/ui";
+import { PillLink } from "@/components/tethran/ui";
 import { cn } from "@/lib/utils";
 import { TryDemoButton } from "@/components/app/TryDemoButton";
 import { Globe } from "./Globe";
@@ -25,9 +25,9 @@ export function Hero() {
             A payout rail for Nigerian freelancers. USDC in, work approved on-chain, naira out next.
           </p>
           <div className="mt-9 flex flex-wrap gap-3 animate-word" style={{ animationDelay: "1.6s" }}>
-            <PillLink to="/app" variant="ink" size="lg">Open the app</PillLink>
+            <PillLink to="/app/contracts/new" variant="ink" size="lg">Start a contract</PillLink>
             <TryDemoButton size="lg" />
-            <a href="#how" className={pill({ variant: "ghost", size: "plain" })}>See how it works</a>
+            <PillLink to="/market" variant="ghost" size="lg">Marketplace</PillLink>
           </div>
         </div>
         <div className="relative mx-auto aspect-square w-full max-w-[560px]">

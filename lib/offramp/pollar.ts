@@ -2,14 +2,12 @@ import type { CreatePayoutInput, OffRampProvider, PayoutRecord } from "./types";
 import { quoteUsdcToNgn } from "./rates";
 
 /**
- * Pollar-shaped stub. Research (docs.pollar.xyz, Nov 2026):
- * Pollar ramps today cover LatAm corridors (BRL, COP, MXN, BOB) via providers
- * such as Abroad and Etherfuse. The testnet sandbox anchor is for ARS, PEN and
- * COP on Stellar — not NGN, and not Solana USDC. There is no usable NGN
- * off-ramp or key-free Solana sandbox we can wire this weekend.
- *
- * This provider exists so a later Pollar (or Weave) integration can implement
- * the same OffRampProvider interface. It must not be presented as live.
+ * NGN cash-out via Pollar is not available. Pollar ramps (docs.pollar.xyz)
+ * cover LatAm corridors (BRL, COP, MXN, BOB); they are not a Nigerian naira
+ * off-ramp. The freelancer wallet + Solana stablecoin send/receive path lives
+ * in the app (`PollarWallet`, gated by VITE_POLLAR_API_KEY). This provider
+ * stays on the OffRampProvider interface so a future NGN rail can implement
+ * the same methods. It must not be presented as a live naira payout.
  */
 export const pollarProvider: OffRampProvider = {
   id: "pollar",

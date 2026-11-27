@@ -44,7 +44,7 @@ function clip(s: string): string {
 export async function fetchGithub(raw: string): Promise<FetchedSource> {
   const parsed = parseGithubUrl(raw);
   if (!parsed) {
-    return { kind: "github-repo", url: raw, title: "", text: "", error: "Not a GitHub repository or pull request URL" };
+    return { kind: "github-repo", fetchedVia: "github-api", url: raw, title: "", text: "", error: "Not a GitHub repository or pull request URL" };
   }
   const url = raw.trim();
   try {
@@ -55,7 +55,7 @@ export async function fetchGithub(raw: string): Promise<FetchedSource> {
         gh(`/repos/${parsed.owner}/${parsed.repo}/readme`, "application/vnd.github.raw"),
       ]);
       if (!pr.ok) {
-        return { kind: "github-pr", url, title: "", text: "", error: `GitHub PR fetch failed (${pr.status})` };
+        return { kind: "github-pr", fetchedVia: "github-api", url, title: "", text: "", error: `GitHub PR fetch failed (${pr.status})` };
       }
       const meta = JSON.parse(pr.text) as { title?: string; body?: string; user?: { login?: string } };
       const fileList = files.ok ? (JSON.parse(files.text) as { filename?: string; status?: string; patch?: string }[]) : [];
@@ -66,21 +66,21 @@ export async function fetchGithub(raw: string): Promise<FetchedSource> {
       const text = clip(
         `PR: ${meta.title ?? ""}\nAuthor: ${meta.user?.login ?? ""}\n\n${meta.body ?? ""}\n\n${patches}\n\nREADME:\n${readme.ok ? readme.text : "(no readme)"}`,
       );
-      return { kind: "github-pr", url, title: meta.title ?? `${parsed.owner}/${parsed.repo}#${parsed.pull}`, text };
+      return { kind: "github-pr", fetchedVia: "github-api", url, title: meta.title ?? `${parsed.owner}/${parsed.repo}#${parsed.pull}`, text };
     }
     const [repo, readme] = await Promise.all([
       gh(`/repos/${parsed.owner}/${parsed.repo}`),
       gh(`/repos/${parsed.owner}/${parsed.repo}/readme`, "application/vnd.github.raw"),
     ]);
     if (!repo.ok) {
-      return { kind: "github-repo", url, title: "", text: "", error: `GitHub repo fetch failed (${repo.status})` };
+      return { kind: "github-repo", fetchedVia: "github-api", url, title: "", text: "", error: `GitHub repo fetch failed (${repo.status})` };
     }
     const meta = JSON.parse(repo.text) as { full_name?: string; description?: string; default_branch?: string };
     const text = clip(
       `Repo: ${meta.full_name ?? `${parsed.owner}/${parsed.repo}`}\n${meta.description ?? ""}\nDefault branch: ${meta.default_branch ?? ""}\n\nREADME:\n${readme.ok ? readme.text : "(no readme)"}`,
     );
-    return { kind: "github-repo", url, title: meta.full_name ?? `${parsed.owner}/${parsed.repo}`, text };
+    return { kind: "github-repo", fetchedVia: "github-api", url, title: meta.full_name ?? `${parsed.owner}/${parsed.repo}`, text };
   } catch (e) {
-    return { kind: parsed.pull ? "github-pr" : "github-repo", url, title: "", text: "", error: (e as Error).message };
+    return { kind: parsed.pull ? "github-pr" : "github-repo", fetchedVia: "github-api", url, title: "", text: "", error: (e as Error).message };
   }
 }
