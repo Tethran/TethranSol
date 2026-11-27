@@ -51,3 +51,11 @@ pub struct ReceiptMinted {
     pub amount: u64,
     pub fee: u64,
 }
+
+#[event]
+pub struct DeliverySubmitted {
+    pub milestone_id: [u8; 32],
+    pub provider: Pubkey,
+    pub verdict_hash: [u8; 32],
+    pub delivered_at: i64,
+}

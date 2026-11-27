@@ -1490,6 +1490,71 @@ export type TethranEscrow = {
           }
         }
       ]
+    },
+    {
+      "name": "submitDelivery",
+      "discriminator": [
+        217,
+        177,
+        33,
+        54,
+        136,
+        185,
+        123,
+        96
+      ],
+      "accounts": [
+        {
+          "name": "provider",
+          "signer": true
+        },
+        {
+          "name": "milestone",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  105,
+                  108,
+                  101,
+                  115,
+                  116,
+                  111,
+                  110,
+                  101
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "milestoneId"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "milestoneId",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        },
+        {
+          "name": "verdictHash",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        }
+      ]
     }
   ],
   "accounts": [
@@ -1558,6 +1623,19 @@ export type TethranEscrow = {
         124,
         186,
         53
+      ]
+    },
+    {
+      "name": "deliverySubmitted",
+      "discriminator": [
+        104,
+        47,
+        131,
+        41,
+        20,
+        153,
+        87,
+        75
       ]
     },
     {
@@ -1726,6 +1804,16 @@ export type TethranEscrow = {
       "code": 6019,
       "name": "unauthorized",
       "msg": "Only the config authority may perform this action"
+    },
+    {
+      "code": 6020,
+      "name": "notProvider",
+      "msg": "Only the provider may perform this action"
+    },
+    {
+      "code": 6021,
+      "name": "invalidHash",
+      "msg": "Verdict hash must be a non-zero SHA-256"
     }
   ],
   "types": [
@@ -1814,6 +1902,40 @@ export type TethranEscrow = {
           {
             "name": "agreeing",
             "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "deliverySubmitted",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "milestoneId",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "provider",
+            "type": "pubkey"
+          },
+          {
+            "name": "verdictHash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "deliveredAt",
+            "type": "i64"
           }
         ]
       }
@@ -1956,6 +2078,29 @@ export type TethranEscrow = {
             }
           },
           {
+            "name": "verdictHash",
+            "docs": [
+              "SHA-256 of the off-chain delivery verdict JSON (zeros until submitted)."
+            ],
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "deliveredAt",
+            "type": "i64"
+          },
+          {
+            "name": "disputed",
+            "docs": [
+              "Set when a party opens a dispute (survives later Approved/Released)."
+            ],
+            "type": "bool"
+          },
+          {
             "name": "bump",
             "type": "u8"
           },
@@ -2018,6 +2163,34 @@ export type TethranEscrow = {
           {
             "name": "mintedAt",
             "type": "i64"
+          },
+          {
+            "name": "verdictHash",
+            "docs": [
+              "Copied from the milestone at release (zeros if no delivery was submitted)."
+            ],
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "client",
+            "type": "pubkey"
+          },
+          {
+            "name": "disputed",
+            "type": "bool"
+          },
+          {
+            "name": "onTime",
+            "docs": [
+              "True when delivery was submitted at or before timeout, or was never submitted",
+              "(the client approved without a formal on-chain delivery)."
+            ],
+            "type": "bool"
           },
           {
             "name": "bump",

@@ -125,6 +125,10 @@ pub fn handle_release(ctx: Context<Release>) -> Result<()> {
     receipt.amount = milestone.amount;
     receipt.fee = fee;
     receipt.minted_at = now;
+    receipt.verdict_hash = milestone.verdict_hash;
+    receipt.client = milestone.client;
+    receipt.disputed = milestone.disputed;
+    receipt.on_time = milestone.delivered_at == 0 || milestone.delivered_at <= milestone.timeout;
     receipt.bump = ctx.bumps.receipt;
 
     emit!(Released {

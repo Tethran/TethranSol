@@ -186,6 +186,10 @@ describe("tethran_escrow", () => {
     expect(receipt.holder.toBase58()).to.equal(providerKp.publicKey.toBase58());
     expect(receipt.amount.toString()).to.equal(amount.toString());
     expect(receipt.fee.toString()).to.equal(fee.toString());
+    expect(receipt.client.toBase58()).to.equal(client.publicKey.toBase58());
+    expect(receipt.disputed).to.equal(false);
+    expect(receipt.onTime).to.equal(true);
+    expect(Buffer.from(receipt.verdictHash).equals(Buffer.alloc(32))).to.equal(true);
   });
 
   it("dispute then 2-of-3 votes refund the funder in full", async () => {
@@ -311,4 +315,72 @@ describe("tethran_escrow", () => {
     expect(await tokenBalance(connection, created.vault)).to.equal(0n);
     expect(await tokenBalance(connection, funderAta())).to.equal(funderBefore + amount);
   });
+
+  it("provider submit_delivery records a verdict hash that release copies onto the receipt", async () => {
+    const amount = 1_000_000n;
+    const fee = 50_000n;
+    await fundClient(amount);
+    const created = await createAndFund("submit-delivery", amount, 3600);
+    const hash = Buffer.alloc(32, 7);
+
+    await program.methods
+      .submitDelivery(Array.from(created.milestoneId) as any, Array.from(hash) as any)
+      .accountsPartial({ provider: providerKp.publicKey })
+      .signers([providerKp])
+      .rpc();
+
+    const delivered = await program.account.milestone.fetch(created.milestone);
+    expect(Buffer.from(delivered.verdictHash).equals(hash)).to.equal(true);
+    expect(delivered.deliveredAt.toNumber()).to.be.greaterThan(0);
+
+    await program.methods
+      .approve(Array.from(created.milestoneId) as any)
+      .accountsPartial({ client: client.publicKey })
+      .rpc();
+    await program.methods
+      .release(Array.from(created.milestoneId) as any)
+      .accountsPartial({
+        crank: client.publicKey,
+        provider: providerKp.publicKey,
+        feeRecipient: feeRecipient.publicKey,
+      })
+      .rpc();
+
+    const receipt = await program.account.receipt.fetch(created.receipt);
+    expect(Buffer.from(receipt.verdictHash).equals(hash)).to.equal(true);
+    expect(receipt.onTime).to.equal(true);
+    expect(receipt.disputed).to.equal(false);
+    expect(receipt.client.toBase58()).to.equal(client.publicKey.toBase58());
+  });
+
+  it("rejects submit_delivery from a non-provider or with a zero hash", async () => {
+    const amount = 1_000_000n;
+    await fundClient(amount);
+    const created = await createAndFund("submit-delivery-auth", amount, 3600);
+    const hash = Buffer.alloc(32, 9);
+
+    let failed = false;
+    try {
+      await program.methods
+        .submitDelivery(Array.from(created.milestoneId) as any, Array.from(hash) as any)
+        .accountsPartial({ provider: client.publicKey })
+        .rpc();
+    } catch {
+      failed = true;
+    }
+    expect(failed).to.equal(true);
+
+    failed = false;
+    try {
+      await program.methods
+        .submitDelivery(Array.from(created.milestoneId) as any, Array.from(Buffer.alloc(32)) as any)
+        .accountsPartial({ provider: providerKp.publicKey })
+        .signers([providerKp])
+        .rpc();
+    } catch {
+      failed = true;
+    }
+    expect(failed).to.equal(true);
+  });
+
 });

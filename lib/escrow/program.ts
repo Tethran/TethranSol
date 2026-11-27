@@ -266,6 +266,31 @@ export async function refund(
   return sig;
 }
 
+
+export async function submitDelivery(
+  program: Program<TethranEscrow>,
+  provider: PublicKey,
+  milestoneId: number[] | Uint8Array,
+  verdictHash: number[] | Uint8Array,
+  signers?: Keypair[],
+): Promise<string> {
+  const builder = program.methods
+    .submitDelivery(Array.from(milestoneId) as number[], Array.from(verdictHash) as number[])
+    .accountsPartial({ provider });
+  const sig = signers && signers.length ? await builder.signers(signers).rpc() : await builder.rpc();
+  await confirm(program.provider.connection, sig);
+  return sig;
+}
+
+/** Receipt.holder sits after the 8-byte discriminator and 32-byte milestone id. */
+export const RECEIPT_HOLDER_OFFSET = 8 + 32;
+
+export async function fetchReceiptsByProvider(program: Program<TethranEscrow>, provider: PublicKey) {
+  return program.account.receipt.all([
+    { memcmp: { offset: RECEIPT_HOLDER_OFFSET, bytes: provider.toBase58() } },
+  ]);
+}
+
 export async function fetchConfig(program: Program<TethranEscrow>) {
   const { config } = allPdas(program.programId);
   return program.account.config.fetch(config);

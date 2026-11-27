@@ -32,6 +32,7 @@ pub fn handle_dispute(ctx: Context<Dispute>) -> Result<()> {
     require!(now < milestone.timeout, TethranError::TimeoutReached);
 
     milestone.state = MilestoneState::Disputed;
+    milestone.disputed = true;
     let window_end = now.saturating_add(DISPUTE_WINDOW);
     if milestone.timeout < window_end {
         milestone.timeout = window_end;

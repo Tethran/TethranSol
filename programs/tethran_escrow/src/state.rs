@@ -41,6 +41,11 @@ pub struct Milestone {
     pub provider_vote: Option<bool>,
     pub arbiter_vote: Option<bool>,
     pub milestone_id: [u8; 32],
+    /// SHA-256 of the off-chain delivery verdict JSON (zeros until submitted).
+    pub verdict_hash: [u8; 32],
+    pub delivered_at: i64,
+    /// Set when a party opens a dispute (survives later Approved/Released).
+    pub disputed: bool,
     pub bump: u8,
     pub vault_bump: u8,
 }
@@ -94,6 +99,13 @@ pub struct Receipt {
     pub amount: u64,
     pub fee: u64,
     pub minted_at: i64,
+    /// Copied from the milestone at release (zeros if no delivery was submitted).
+    pub verdict_hash: [u8; 32],
+    pub client: Pubkey,
+    pub disputed: bool,
+    /// True when delivery was submitted at or before timeout, or was never submitted
+    /// (the client approved without a formal on-chain delivery).
+    pub on_time: bool,
     pub bump: u8,
 }
 

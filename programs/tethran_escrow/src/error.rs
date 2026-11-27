@@ -42,4 +42,8 @@ pub enum TethranError {
     MintMismatch,
     #[msg("Only the config authority may perform this action")]
     Unauthorized,
+    #[msg("Only the provider may perform this action")]
+    NotProvider,
+    #[msg("Verdict hash must be a non-zero SHA-256")]
+    InvalidHash,
 }

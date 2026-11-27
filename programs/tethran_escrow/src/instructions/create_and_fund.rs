@@ -88,6 +88,9 @@ pub fn handle_create_and_fund(
     milestone.provider_vote = None;
     milestone.arbiter_vote = None;
     milestone.milestone_id = milestone_id;
+    milestone.verdict_hash = [0u8; 32];
+    milestone.delivered_at = 0;
+    milestone.disputed = false;
     milestone.bump = ctx.bumps.milestone;
     milestone.vault_bump = ctx.bumps.vault;
 

@@ -68,6 +68,15 @@ pub mod tethran_escrow {
         instructions::cast_decision::handle_cast_decision(ctx, release_to_provider)
     }
 
+
+    pub fn submit_delivery(
+        ctx: Context<SubmitDelivery>,
+        _milestone_id: [u8; 32],
+        verdict_hash: [u8; 32],
+    ) -> Result<()> {
+        instructions::submit_delivery::handle_submit_delivery(ctx, _milestone_id, verdict_hash)
+    }
+
     pub fn release(ctx: Context<Release>, _milestone_id: [u8; 32]) -> Result<()> {
         instructions::release::handle_release(ctx)
     }

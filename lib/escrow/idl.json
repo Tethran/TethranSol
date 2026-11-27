@@ -1484,6 +1484,71 @@
           }
         }
       ]
+    },
+    {
+      "name": "submit_delivery",
+      "discriminator": [
+        217,
+        177,
+        33,
+        54,
+        136,
+        185,
+        123,
+        96
+      ],
+      "accounts": [
+        {
+          "name": "provider",
+          "signer": true
+        },
+        {
+          "name": "milestone",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  105,
+                  108,
+                  101,
+                  115,
+                  116,
+                  111,
+                  110,
+                  101
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "milestone_id"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "_milestone_id",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        },
+        {
+          "name": "verdict_hash",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        }
+      ]
     }
   ],
   "accounts": [
@@ -1552,6 +1617,19 @@
         124,
         186,
         53
+      ]
+    },
+    {
+      "name": "DeliverySubmitted",
+      "discriminator": [
+        104,
+        47,
+        131,
+        41,
+        20,
+        153,
+        87,
+        75
       ]
     },
     {
@@ -1720,6 +1798,16 @@
       "code": 6019,
       "name": "Unauthorized",
       "msg": "Only the config authority may perform this action"
+    },
+    {
+      "code": 6020,
+      "name": "NotProvider",
+      "msg": "Only the provider may perform this action"
+    },
+    {
+      "code": 6021,
+      "name": "InvalidHash",
+      "msg": "Verdict hash must be a non-zero SHA-256"
     }
   ],
   "types": [
@@ -1808,6 +1896,40 @@
           {
             "name": "agreeing",
             "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "DeliverySubmitted",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "milestone_id",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "provider",
+            "type": "pubkey"
+          },
+          {
+            "name": "verdict_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "delivered_at",
+            "type": "i64"
           }
         ]
       }
@@ -1950,6 +2072,29 @@
             }
           },
           {
+            "name": "verdict_hash",
+            "docs": [
+              "SHA-256 of the off-chain delivery verdict JSON (zeros until submitted)."
+            ],
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "delivered_at",
+            "type": "i64"
+          },
+          {
+            "name": "disputed",
+            "docs": [
+              "Set when a party opens a dispute (survives later Approved/Released)."
+            ],
+            "type": "bool"
+          },
+          {
             "name": "bump",
             "type": "u8"
           },
@@ -2012,6 +2157,34 @@
           {
             "name": "minted_at",
             "type": "i64"
+          },
+          {
+            "name": "verdict_hash",
+            "docs": [
+              "Copied from the milestone at release (zeros if no delivery was submitted)."
+            ],
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "client",
+            "type": "pubkey"
+          },
+          {
+            "name": "disputed",
+            "type": "bool"
+          },
+          {
+            "name": "on_time",
+            "docs": [
+              "True when delivery was submitted at or before timeout, or was never submitted",
+              "(the client approved without a formal on-chain delivery)."
+            ],
+            "type": "bool"
           },
           {
             "name": "bump",

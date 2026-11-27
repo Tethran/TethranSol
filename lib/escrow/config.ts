@@ -96,3 +96,19 @@ export function baseToUsd(base: bigint | string | number): number {
 export function platformFeeBase(amount: bigint, feeBps = FEE_BPS): bigint {
   return (amount * BigInt(feeBps) + 5000n) / 10000n;
 }
+
+export function bytesToHex(bytes: number[] | Uint8Array): string {
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+export function hexToBytes(hex: string): number[] {
+  const h = hex.trim().toLowerCase().replace(/^0x/, "");
+  if (!/^[0-9a-f]*$/.test(h) || h.length !== 64) throw new Error("Expected a 32-byte hex id");
+  const out: number[] = [];
+  for (let i = 0; i < h.length; i += 2) out.push(parseInt(h.slice(i, i + 2), 16));
+  return out;
+}
+
+export function isMilestoneHex(value: string): boolean {
+  return /^[0-9a-fA-F]{64}$/.test(value.trim());
+}
