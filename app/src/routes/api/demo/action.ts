@@ -75,7 +75,7 @@ export const Route = createFileRoute("/api/demo/action")({
           let sig = "";
           if (action === "mint") {
             const amount = usdToBase(Number(body.amountUsd) > 0 ? Number(body.amountUsd) : 100);
-            sig = await mintTestUsdc(program, clientKp.publicKey, signer.publicKey, amount);
+            sig = await mintTestUsdc(program, signer.publicKey, signer.publicKey, amount);
           } else if (action === "fund") {
             const amount = usdToBase(Number(body.amountUsd));
             if (amount <= 0n) return jsonError("amountUsd must be greater than zero");

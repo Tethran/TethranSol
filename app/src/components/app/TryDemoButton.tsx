@@ -17,7 +17,7 @@ export function TryDemoButton({ className, size = "md" }: { className?: string; 
         try {
           const r = await api.startDemo();
           toast.success("Demo mode is on", { description: "No Phantom needed. You are the demo client. Fund the invoice to start." });
-          if (r.invoiceId) nav({ to: "/app/invoice/$id", params: { id: r.invoiceId } });
+          if (r.invoiceId) nav({ to: "/pay/$id", params: { id: r.invoiceId } });
           else nav({ to: "/app/dashboard" });
         } catch (e) {
           toast.error((e as Error).message);

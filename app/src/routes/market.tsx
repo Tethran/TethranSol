@@ -87,7 +87,7 @@ export function MarketPage() {
                 <PillButton onClick={() => nav({
                   to: "/app/contracts/new",
                   search: { provider: l.wallet, title: l.title, amountUsd: String(Math.max(1, Math.round(usdc(l.priceNgn)))), criteria: `Deliver the work described in: ${l.title}` },
-                })}>Hire</PillButton>
+                })} data-testid="hire-listing">Hire</PillButton>
               </div>
             </li>
           ))}

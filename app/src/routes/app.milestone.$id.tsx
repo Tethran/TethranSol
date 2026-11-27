@@ -14,6 +14,7 @@ import { ContractThread } from "@/components/app/ContractThread";
 import { SharePayLink } from "@/components/app/SharePayLink";
 import { TxLink } from "@/components/app/TxLink";
 import { cn } from "@/lib/utils";
+import { isDemoActive, readDemo } from "@/solana/demo";
 
 export const Route = createFileRoute("/app/milestone/$id")({
   head: () => ({ meta: [{ title: "Milestone — Tethran" }, { name: "description", content: "Timeline, evidence, approval or dispute." }] }),
@@ -212,7 +213,7 @@ function MilestonePage() {
               {m.live && st === "Disputed" && (
                 <Card>
                   <p className="text-sm text-muted-foreground">If two of three voted to refund, anyone can crank the refund. After the timeout, a funded or disputed milestone can also be refunded.</p>
-                  <button disabled={busy} onClick={() => run(() => api.refundMilestone(m.id), "Refunded on-chain to the client.")} className="mt-3 inline-flex min-h-11 items-center rounded-full border px-5 text-sm hover:border-ink disabled:opacity-40">
+                  <button data-testid="refund-client" disabled={busy} onClick={() => run(() => api.refundMilestone(m.id), "Refunded on-chain to the client.")} className="mt-3 inline-flex min-h-11 items-center rounded-full border px-5 text-sm hover:border-ink disabled:opacity-40">
                     {busy ? "Refunding…" : "Refund to client"}
                   </button>
                 </Card>
@@ -222,23 +223,37 @@ function MilestonePage() {
                 <Card>
                   <h2 className="text-xl">AI arbiter</h2>
                   <p className="mt-1 text-sm text-muted-foreground">If this milestone&apos;s arbiter is the server-held AI key and the verdict confidence is high enough, the AI can cast the arbiter vote. You can still vote as a human instead.</p>
-                  <button disabled={busy} onClick={() => run(() => api.requestAiArbiter(m.id), "AI arbiter vote submitted.")} className="mt-3 min-h-11 rounded-full border px-5 text-sm hover:border-ink disabled:opacity-40">Ask the AI arbiter to vote</button>
+                  <button data-testid="ask-ai-arbiter" disabled={busy} onClick={() => run(() => api.requestAiArbiter(m.id), "AI arbiter vote submitted.")} className="mt-3 min-h-11 rounded-full border px-5 text-sm hover:border-ink disabled:opacity-40">Ask the AI arbiter to vote</button>
                 </Card>
               )}
               {st === "Disputed" && (
                 <Card>
-                  <h2 className="text-xl">Client's vote</h2>
-                  <p className="mt-1 text-sm text-muted-foreground">Two of client, provider and arbiter decide on-chain. The client's connected wallet signs this vote.</p>
+                  <h2 className="text-xl">{isDemoActive() && readDemo().role === "provider" ? "Freelancer's vote" : isDemoActive() && readDemo().role === "arbiter" ? "Arbiter's vote" : "Client's vote"}</h2>
+                  <p className="mt-1 text-sm text-muted-foreground">Two of client, provider and arbiter decide on-chain.{isDemoActive() ? " The DEMO role switcher picks whose key signs." : " The client's connected wallet signs this vote."}</p>
                   <div className="mt-3 flex flex-wrap gap-2">
-                    <button data-testid="client-vote-release" disabled={busy} onClick={() => run(() => api.clientVote(m.id, true), "Your vote is recorded.")} className="min-h-11 rounded-full bg-ink px-5 text-sm text-on-dark disabled:opacity-40">Release to provider</button>
-                    <button disabled={busy} onClick={() => run(() => api.clientVote(m.id, false), "Your vote is recorded.")} className="min-h-11 rounded-full border px-5 text-sm hover:border-danger disabled:opacity-40">Refund me</button>
+                    {isDemoActive() && readDemo().role === "arbiter" ? (
+                      <>
+                        <button data-testid="arbiter-vote-release" disabled={busy} onClick={() => run(() => api.arbiterVote(m.id, true), "Arbiter vote recorded.")} className="min-h-11 rounded-full bg-ink px-5 text-sm text-on-dark disabled:opacity-40">Release to provider</button>
+                        <button data-testid="arbiter-vote-refund" disabled={busy} onClick={() => run(() => api.arbiterVote(m.id, false), "Arbiter vote recorded.")} className="min-h-11 rounded-full border px-5 text-sm hover:border-danger disabled:opacity-40">Refund client</button>
+                      </>
+                    ) : isDemoActive() && readDemo().role === "provider" ? (
+                      <>
+                        <button data-testid="provider-vote-release" disabled={busy} onClick={() => run(() => api.providerVote(m.id, true), "Freelancer vote recorded.")} className="min-h-11 rounded-full bg-ink px-5 text-sm text-on-dark disabled:opacity-40">Release to me</button>
+                        <button data-testid="provider-vote-refund" disabled={busy} onClick={() => run(() => api.providerVote(m.id, false), "Freelancer vote recorded.")} className="min-h-11 rounded-full border px-5 text-sm hover:border-danger disabled:opacity-40">Refund the client</button>
+                      </>
+                    ) : (
+                      <>
+                        <button data-testid="client-vote-release" disabled={busy} onClick={() => run(() => api.clientVote(m.id, true), "Your vote is recorded.")} className="min-h-11 rounded-full bg-ink px-5 text-sm text-on-dark disabled:opacity-40">Release to provider</button>
+                        <button data-testid="client-vote-refund" disabled={busy} onClick={() => run(() => api.clientVote(m.id, false), "Your vote is recorded.")} className="min-h-11 rounded-full border px-5 text-sm hover:border-danger disabled:opacity-40">Refund me</button>
+                      </>
+                    )}
                   </div>
                 </Card>
               )}
               {m.live && (st === "In review" || st === "Funded") && (
                 <div className="grid gap-2">
-                  <PillButton variant="ink" size="lg" className="justify-between" disabled={busy} onClick={() => run(() => api.setMilestoneStatus(m.id, "Approved"), "Work approved on-chain by the client's wallet.")}>Approve work</PillButton>
-                  <button disabled={busy} onClick={() => run(() => api.setMilestoneStatus(m.id, "Disputed"), "Dispute opened. Two of three parties decide.")} className="min-h-11 rounded-full border text-sm hover:border-danger hover:text-danger">Open a dispute</button>
+                  <PillButton data-testid="approve-work" variant="ink" size="lg" className="justify-between" disabled={busy} onClick={() => run(() => api.setMilestoneStatus(m.id, "Approved"), "Work approved on-chain by the client's wallet.")}>Approve work</PillButton>
+                  <button data-testid="open-dispute" disabled={busy} onClick={() => run(() => api.setMilestoneStatus(m.id, "Disputed"), "Dispute opened. Two of three parties decide.")} className="min-h-11 rounded-full border text-sm hover:border-danger hover:text-danger">Open a dispute</button>
                   <p className="text-center text-xs text-muted-foreground">Signed by the client's wallet. Disputes are possible only before approval.</p>
                 </div>
               )}

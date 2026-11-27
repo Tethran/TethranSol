@@ -41,6 +41,7 @@ function PayPage() {
             <h1 className="mt-4 text-4xl">Funds locked.</h1>
             <p className="mt-2 text-muted-foreground">{usd(inv.amount)} waits in escrow until you approve the work.</p>
             <p className="mt-6 flex items-center justify-center gap-2 text-sm"><CheckCircle2 className="size-4 text-success" aria-hidden />The escrow is funded on Solana.{simulated && <SimTag label="Simulated checkout" />}</p>
+            <Link to="/app/milestone/$id" params={{ id: inv.milestoneId }} data-testid="continue-milestone" className="mt-6 inline-flex min-h-11 items-center rounded-full bg-ink px-5 text-sm text-on-dark">Continue to the milestone</Link>
           </div>
         ) : (
           <>

@@ -42,6 +42,9 @@ function InvoicePage() {
               }
             />
             <div className="mt-6 flex flex-wrap gap-3">
+              {inv.status !== "Paid" && (
+                <Link to="/pay/$id" params={{ id: inv.id }} data-testid="fund-escrow" className={pill({ variant: "ink", size: "plain" })}>Fund escrow</Link>
+              )}
               <button className={pill({ variant: "ink", size: "plain" })} onClick={() => { navigator.clipboard?.writeText(inv.payLink); toast.success("Pay link copied"); }}><Copy className="size-4" aria-hidden />Copy link</button>
               <button className={pill({ variant: "ghost", size: "plain" })} onClick={() => (navigator.share ? navigator.share({ url: inv.payLink, title: inv.number }).catch(() => {}) : toast("Sharing isn't available here. Copy the link instead."))}><Share2 className="size-4" aria-hidden />Share</button>
               <Link to="/pay/$id" params={{ id: inv.id }} className={pill({ variant: "ghost", size: "plain" })}>Preview as client</Link>

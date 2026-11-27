@@ -101,7 +101,7 @@ export function CashOutNaira({
             )}
             {!quoting && !quote && usdc > 0 && <p className="text-muted-foreground">Could not load a rate.</p>}
           </div>
-          <button type="button" disabled={!valid || busy || !wallet.connected} onClick={() => void confirm()}
+          <button type="button" data-testid="confirm-sandbox-payout" disabled={!valid || busy || !wallet.connected} onClick={() => void confirm()}
             className="mt-3 inline-flex min-h-11 items-center rounded-full bg-ink px-4 text-sm text-on-dark disabled:opacity-40">
             {busy ? "Sending USDC…" : wallet.connected ? "Confirm sandbox payout" : "Connect a wallet to continue"}
           </button>

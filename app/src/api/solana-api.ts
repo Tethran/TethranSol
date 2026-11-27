@@ -413,6 +413,9 @@ export const api = {
   clientVote: async (milestoneId: string, releaseToProvider: boolean) => {
     return vote(milestoneId, releaseToProvider, "wallet", "client");
   },
+  providerVote: async (milestoneId: string, releaseToProvider: boolean) => {
+    return vote(milestoneId, releaseToProvider, "wallet", "provider");
+  },
 
   createContract: async (input: {
     clientName: string;
