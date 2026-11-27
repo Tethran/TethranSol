@@ -45,9 +45,10 @@ function clientBufferShim(): Plugin {
     transform(code, id, options) {
       if (options?.ssr) return undefined;
       if (!id.includes("node_modules") && !id.includes(`${path.sep}lib${path.sep}escrow${path.sep}`)) return undefined;
-      if (id.includes(`${path.sep}buffer${path.sep}`) || id.endsWith(`${path.sep}buffer/index.js`) || id.endsWith(`${path.sep}buffer-esm.ts`)) return undefined;
+      if (id.includes(`${path.sep}buffer${path.sep}`) || id.includes(`${path.sep}safe-buffer${path.sep}`) || id.endsWith(`${path.sep}buffer/index.js`) || id.endsWith(`${path.sep}buffer-esm.ts`)) return undefined;
       if (!/\bBuffer\b/.test(code)) return undefined;
       if (/import\s*\{[^}]*\bBuffer\b[^}]*\}\s*from\s*["']buffer["']/.test(code)) return undefined;
+      if (/\b(?:var|let|const|function|class)\s+Buffer\b/.test(code)) return undefined;
       return { code: `import { Buffer } from "buffer";\n${code}`, map: null };
     },
   };

@@ -26,3 +26,6 @@ data/
 
 # Generated browser Buffer polyfill (built by Vite)
 app/src/buffer-bundled.js
+
+# Vercel link metadata (created locally)
+.vercel
