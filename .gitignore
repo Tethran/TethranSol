@@ -23,3 +23,6 @@ keys/*.json
 
 # Local marketplace / message / verdict store
 data/
+
+# Generated browser Buffer polyfill (built by Vite)
+app/src/buffer-bundled.js
