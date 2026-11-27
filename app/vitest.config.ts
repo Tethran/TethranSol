@@ -16,6 +16,10 @@ export default defineConfig({
       "@escrow": path.resolve(__dirname, "../lib/escrow/index.ts"),
       "@actions": path.resolve(__dirname, "../lib/actions/index.ts"),
       "@offramp": path.resolve(__dirname, "../lib/offramp/index.ts"),
+      "@delivery": path.resolve(__dirname, "../lib/delivery/index.ts"),
+      "@store": path.resolve(__dirname, "../lib/store/index.ts"),
+      "@market": path.resolve(__dirname, "../lib/store/public.ts"),
+      "@demo": path.resolve(__dirname, "../lib/demo/index.ts"),
     },
   },
 });

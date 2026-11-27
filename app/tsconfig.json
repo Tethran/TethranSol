@@ -49,6 +49,18 @@
       ],
       "@offramp": [
         "../lib/offramp/index.ts"
+      ],
+      "@delivery": [
+        "../lib/delivery/index.ts"
+      ],
+      "@store": [
+        "../lib/store/index.ts"
+      ],
+      "@market": [
+        "../lib/store/public.ts"
+      ],
+      "@demo": [
+        "../lib/demo/index.ts"
       ]
     },
     "resolveJsonModule": true

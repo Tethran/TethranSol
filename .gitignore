@@ -20,3 +20,6 @@ app/e2e-artifacts
 # pins program id 2hjCkuL2dt6S5xSjPUNqKEx35gBovK7v6JPfmrdxuC9p).
 keys/*.json
 **/id.json
+
+# Local marketplace / message / verdict store
+data/
