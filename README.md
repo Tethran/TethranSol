@@ -34,17 +34,27 @@ Solana program and hackathon port by Benedict Isaac for Dev3pack 2026.
 ## Program
 
 - Name: `tethran_escrow`
-- Program id (localnet / intended devnet): `2hjCkuL2dt6S5xSjPUNqKEx35gBovK7v6JPfmrdxuC9p`
+- Program id: `2hjCkuL2dt6S5xSjPUNqKEx35gBovK7v6JPfmrdxuC9p`
+- Devnet program: [Solana Explorer](https://explorer.solana.com/address/2hjCkuL2dt6S5xSjPUNqKEx35gBovK7v6JPfmrdxuC9p?cluster=devnet)
+- Mock USDC mint (PDA `["mint"]`): [`2J3otsCL5SYDvF3GGHUjNnaFaA2CR7w9hphZpFovMARo`](https://explorer.solana.com/address/2J3otsCL5SYDvF3GGHUjNnaFaA2CR7w9hphZpFovMARo?cluster=devnet)
+- Config PDA: [`8bwEmguYEKNRUJ5rLDFagcCTc5XGMCH4hgstm9ghUppe`](https://explorer.solana.com/address/8bwEmguYEKNRUJ5rLDFagcCTc5XGMCH4hgstm9ghUppe?cluster=devnet)
+- Initialize tx: [Explorer](https://explorer.solana.com/tx/4VEYhL4ZS33HEDHVsmPhBh2d8Yyf4TyHHbKqGpde4DRCQk5fmFKcL5tabMPPxaRQ1AnoRLUPDkdYgL4B4Z5GeeK7?cluster=devnet)
+- Live app: [https://tethran-solana.vercel.app](https://tethran-solana.vercel.app)
 
-The program keypair that signs this id is **not** in this repository. Keep `keys/tethran_escrow-keypair.json` only on your machine (it is gitignored). To deploy with the same program id:
+The program keypair that signs this id is **not** in this repository. Keep `keys/tethran_escrow-keypair.json` only on your machine (it is gitignored). To deploy (or upgrade) with the same program id against a reliable RPC:
 
 ```bash
 mkdir -p target/deploy
 cp keys/tethran_escrow-keypair.json target/deploy/tethran_escrow-keypair.json
-anchor deploy --provider.cluster devnet
+solana program deploy target/deploy/tethran_escrow.so \
+  --program-id keys/tethran_escrow-keypair.json \
+  --url https://api.devnet.solana.com \
+  --use-rpc \
+  --with-compute-unit-price 10000 \
+  --max-sign-attempts 60
 ```
 
-If you do not have that keypair, `anchor deploy` will use a new id — update `declare_id!`, `VITE_PROGRAM_ID`, and this README.
+If a write fails, resume with `--buffer <ADDRESS>`, or close leftover buffers to reclaim SOL: `solana program close --buffers --bypass-warning`. If you do not have the program keypair, a new deploy will use a new id — update `declare_id!`, `VITE_PROGRAM_ID`, and this README.
 - Token: 6-decimal mock SPL mint, PDA `["mint"]`, mint authority = config PDA. Faucet instruction `mint_test_usdc`.
 - Fee: 500 bps (5%), deducted on `release` only; refunds return 100% to the funder.
 
@@ -81,7 +91,7 @@ anchor test --validator legacy
 
 Toolchain used to develop this checkout: rustc 1.89.0, solana-cli 4.4.1 (Agave), anchor-cli 1.2.2, Node v24.
 
-Devnet deploy is separate and only when the deployer wallet has test SOL.
+The program is deployed and initialized on Solana devnet. The live demo at https://tethran-solana.vercel.app talks to it.
 
 
 ## Frontend (Solana)
@@ -202,12 +212,13 @@ create table verdicts (
 **Try demo** (landing and marketplace) uses server-held keypairs for a client, freelancer and arbiter. Visitors do not need Phantom. The UI role switcher is labelled **DEMO**. Transactions are signed on the server (`POST /api/demo/action`) and rate-limited. The real-wallet path is unchanged.
 
 ```bash
-# After the program is initialized on localnet:
-npm run demo:init
+# After the program is initialized:
+CLUSTER=localnet npm run demo:init
+CLUSTER=devnet   npm run demo:init
 # then add the printed DEMO_*_KEYPAIR paths to .env and restart the app.
 ```
 
-The script writes `keys/demo-*.json` (gitignored), airdrops SOL, and mints test USDC. Those keypairs must never be committed.
+The script writes `keys/demo-*.json` (gitignored) and mints test USDC. On localnet it airdrops SOL; on devnet it transfers a small amount of SOL from the deployer and leaves a reserve (`DEMO_FUND_SOL` default 0.2, `DEMO_AUTHORITY_RESERVE_SOL` default 2). Those keypairs must never be committed.
 
 ### Demo walkthrough (happy path)
 
