@@ -154,6 +154,74 @@ The flow goes through an `OffRampProvider` interface (`lib/offramp`):
 - `SandboxNgnProvider` — the implementation used in the demo.
 - `PollarProvider` — a stub only. Pollar's docs (docs.pollar.xyz, Nov 2026) list ramp providers for BRL, COP, MXN and BOB; the testnet sandbox anchor is for ARS, PEN and COP on Stellar, not NGN and not Solana USDC. There is no key-free NGN sandbox we could wire. A later integration can implement the same interface.
 
+## AI delivery check and arbiter
+
+At contract creation, each milestone has acceptance criteria (separate with `;` or new lines). The freelancer submits a GitHub PR/repo URL, an optional live URL, and notes. `POST /api/delivery/check` fetches the GitHub public API (and Firecrawl if `FIRECRAWL_API_KEY` is set, otherwise a plain HTML fetch). If `GROQ_API_KEY` or `GEMINI_API_KEY` is present, an LLM scores each criterion; otherwise the UI is clearly marked **AI unavailable** and the delivery is still recorded. The verdict JSON is stored off-chain; its SHA-256 is submitted on-chain with `submit_delivery` and copied onto the Receipt at release.
+
+If the milestone's arbiter is the server-held AI key (`AI_ARBITER_KEYPAIR`) and confidence is at least `AI_ARBITER_MIN_CONFIDENCE` (default 0.7), `POST /api/delivery/arbitrate` can `cast_decision`. A human arbiter can always be set instead, and can still vote when the AI declines.
+
+## Receipts, reputation and marketplace
+
+- `/receipt/:id` is a shareable receipt (gross, fee, net, parties, verdict hash, release transaction). `id` can be the local milestone id or the 32-byte hex on-chain id.
+- `/verdict/:hash` shows the stored verdict document.
+- `/u/:wallet` aggregates Receipt PDAs for that provider (jobs, earned, disputes, on-time) into a simple badge score.
+- `/market` lists skill listings by category, with starting prices in naira and an indicative USDC amount. **Hire** opens a prefilled contract. Demo seed listings are labelled. Storage is a JSON file, or Supabase when `SUPABASE_URL` and `SUPABASE_KEY` are set (schema in this section below).
+- Each milestone has a simple polling message thread (not realtime).
+
+Supabase tables (optional, not required for the demo):
+
+```sql
+create table listings (
+  id text primary key,
+  category text not null,
+  title text not null,
+  description text not null,
+  price_ngn integer not null,
+  portfolio_url text,
+  wallet text not null,
+  demo boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create table messages (
+  id text primary key,
+  milestone_id text not null,
+  from_wallet text not null,
+  body text not null,
+  created_at timestamptz not null default now()
+);
+create table verdicts (
+  milestone_id text primary key,
+  hash text not null,
+  payload jsonb not null,
+  created_at timestamptz not null default now()
+);
+```
+
+## Demo Mode
+
+**Try demo** (landing and marketplace) uses server-held keypairs for a client, freelancer and arbiter. Visitors do not need Phantom. The UI role switcher is labelled **DEMO**. Transactions are signed on the server (`POST /api/demo/action`) and rate-limited. The real-wallet path is unchanged.
+
+```bash
+# After the program is initialized on localnet:
+npm run demo:init
+# then add the printed DEMO_*_KEYPAIR paths to .env and restart the app.
+```
+
+The script writes `keys/demo-*.json` (gitignored), airdrops SOL, and mints test USDC. Those keypairs must never be committed.
+
+### Demo walkthrough (happy path)
+
+1. Click **Try demo**. You start as the demo client; a sample "Logo design" contract is created in this browser.
+2. Open the invoice and fund escrow (server signs as the demo client).
+3. Switch the DEMO role to **Freelancer**. On the milestone, submit a GitHub URL (and optional live URL). The AI check runs, then `submit_delivery` records the verdict hash.
+4. Switch back to **Client** and approve, then release.
+5. Switch to **Freelancer** and use **Cash out to naira** (sandbox). No real naira is sent.
+
+### Dispute path
+
+After a delivery, the client (or freelancer) can **Open a dispute**. If the contract used the AI arbiter address, **Ask the AI arbiter to vote** may cast a decision when confidence is high enough. Otherwise switch the DEMO role to **Arbiter** (or Client) and vote on-chain. Two of three parties settle.
+
 ## License
+
 
 The pre-existing UI follows the Tethran project. New program code in `programs/tethran_escrow` is provided for the hackathon submission.

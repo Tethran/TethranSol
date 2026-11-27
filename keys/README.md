@@ -14,3 +14,5 @@ anchor deploy --provider.cluster devnet
 
 If you do not have that file, `anchor deploy` will generate a new program id.
 Update `declare_id!` in the program, `VITE_PROGRAM_ID`, and the README to match.
+
+`demo-client.json`, `demo-provider.json` and `demo-arbiter.json` are created by `npm run demo:init` for Demo Mode. Never commit them.
