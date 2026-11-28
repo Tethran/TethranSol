@@ -242,7 +242,7 @@ If the milestone's arbiter is the server-held AI key (`AI_ARBITER_KEYPAIR`) and 
 - It is gated by `VITE_POLLAR_API_KEY`. Use a **Test** publishable key (`pub_testnet_…`) from [dashboard.pollar.xyz](https://dashboard.pollar.xyz) → Developers → API keys. Test mode uses **Solana devnet**. Add `https://tethran-solana.vercel.app` (and localhost when developing) under Developers → Websites.
 - An optional `POLLAR_SECRET_KEY` (`sec_testnet_…`) is for Pollar's Server API only; do not expose it to the client.
 - The Pollar MCP gateway (`https://mcp.api.pollar.xyz/mcp`) is for agent-assisted app setup (create the app, API keys, enable Solana and tokens). It uses a Personal Access Token (`pat_…`), not the publishable key, and is not on the runtime path.
-- Pollar's documented local ramps cover LatAm corridors (BRL, COP, MXN, BOB), not NGN. The UI never claims a live naira off-ramp. Tethran's escrow uses a **mock USDC mint** on devnet; Pollar send/receive uses the assets enabled on the Pollar app (typically official USDC). They are not the same token in this demo.
+- Pollar's documented local ramps cover LatAm corridors (BRL, COP, MXN, BOB), not NGN. The UI never claims a live naira off-ramp. Tethran's escrow uses a **mock USDC mint** on devnet. That mint is enabled as an asset (`tethUSDC`) on the Pollar app, so a Pollar wallet shows it, receives escrow payouts in it, and can send it through Pollar's Send flow (verified on devnet: Pollar `build-sign-submit` of 2 test USDC, finalized).
 - Without `VITE_POLLAR_API_KEY`, the island explains how to enable Pollar and the rest of the demo still works.
 
 ## Demo Mode

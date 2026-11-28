@@ -175,7 +175,20 @@ export const api = {
     // A different browser (the client's, say) has no local delivery check: load the stored verdict by milestone id.
     if (!row.deliveryCheck && acc && Number(acc.deliveredAt ?? 0) > 0) {
       try {
-        const v = await api.getVerdict(bytesToHex(hit.milestone.milestoneId)) as null | { hash?: string; checks?: import("./types").DeliveryCheck["checks"]; agentMode?: string; at?: string; confidence?: number; outcome?: string; summary?: string; sources?: import("./types").DeliveryCheck["sources"]; error?: string };
+        type VerdictDoc = { githubUrl?: string; liveUrl?: string; notes?: string; hash?: string; checks?: import("./types").DeliveryCheck["checks"]; agentMode?: string; at?: string; confidence?: number; outcome?: string; summary?: string; sources?: import("./types").DeliveryCheck["sources"]; error?: string };
+        const stored = await api.getVerdict(bytesToHex(hit.milestone.milestoneId)) as null | { hash?: string; payload?: VerdictDoc | string };
+        const raw = stored?.payload;
+        const doc: VerdictDoc | null = typeof raw === "string" ? (JSON.parse(raw) as VerdictDoc) : raw ?? null;
+        const v = doc ? { ...doc, hash: doc.hash ?? stored?.hash } : null;
+        if (doc && (row.evidence?.length ?? 0) === 0 && (doc.githubUrl || doc.liveUrl || doc.notes)) {
+          row.evidence = [{
+            id: 1,
+            note: [doc.githubUrl && `GitHub: ${doc.githubUrl}`, doc.liveUrl && `Live: ${doc.liveUrl}`, doc.notes].filter(Boolean).join("\n"),
+            link: doc.liveUrl || doc.githubUrl || null,
+            at: doc.at ?? "",
+            files: [],
+          }];
+        }
         if (v && (v.checks?.length ?? 0) > 0) {
           row.deliveryCheck = {
             checks: v.checks ?? [], agentMode: v.agentMode ?? null, error: v.error ?? null, at: v.at ?? "",
