@@ -1,28 +1,40 @@
 # Tethran Solana
 
-**Tethran** is a payout rail for freelance work on Solana: a client funds a milestone in SPL test USDC, the freelancer delivers, and payment releases only after on-chain approval or a 2-of-3 dispute. Each released milestone writes a Receipt PDA — a tokenized invoice (invoice number, amounts, parties) for that completed work. Built for the Dev3pack Global Hackathon (29 Nov 2026).
+Tethran is escrow and instant invoicing for freelancers on Solana. A client locks test USDC in a program-owned escrow; an AI delivery check, with evidence fetched through Firecrawl, scores the work against the milestone's criteria; if the client disagrees, an AI arbiter can vote and two of three parties settle the dispute on-chain. Release writes a Receipt PDA — a shareable, tokenized invoice — and the freelancer's public reputation is built from those receipts.
 
 - Live demo: [https://tethran-solana.vercel.app](https://tethran-solana.vercel.app)
-- Demo video: _Coming soon — paste the public URL here once the recording is uploaded._ (Main cut ≤ 3 minutes; a Pollar-track cut ≤ 2 minutes.)
+- Program id: [`2hjCkuL2dt6S5xSjPUNqKEx35gBovK7v6JPfmrdxuC9p`](https://explorer.solana.com/address/2hjCkuL2dt6S5xSjPUNqKEx35gBovK7v6JPfmrdxuC9p?cluster=devnet) (Solana devnet)
 - Public repo: [https://github.com/Tethran/tethran-solana](https://github.com/Tethran/tethran-solana)
+- Demo freelancer reputation: [`/u/5BdVjaGzBuwm7MVSGrLQFfwGnHfABPwNJJJ4yxXrbiAP`](https://tethran-solana.vercel.app/u/5BdVjaGzBuwm7MVSGrLQFfwGnHfABPwNJJJ4yxXrbiAP)
 
-This repo is a weekend port of [Tethran](https://github.com/Tethran/Tethran): the product UI is reused; the Ethereum/Solidity contracts are replaced by a new Anchor program on Solana.
+### Demo videos
 
-## What was pre-existing vs built this weekend
+Paste the public URLs after upload (files are already cut, with voiceover):
 
-**Pre-existing (from Tethran, not built during the hackathon):**
+- **Main cut** (≤ 3 minutes): `tethran-demo-main.mp4` — _URL to be added._
+- **Pollar-track cut** (≤ 2 minutes): `tethran-demo-pollar.mp4` — _URL to be added._
 
-- The web app under `app/` — Vite, React, TanStack Start, Tailwind, shadcn/ui, role dashboards, invoice and escrow UI.
-- Product concept: milestone escrow, approval, dispute, refund, platform fee, settlement receipts.
+The demo uses **Solana devnet** and **test USDC**. The naira cash-out in the videos and on the site is a labelled **sandbox** (a memo'd test-USDC transfer, not a live naira off-ramp).
 
-The original Tethran stack ran Solidity contracts on Sepolia (TestUSDT, MilestoneEscrow, ProviderVault, ReceiptNFT) with a TypeScript backend and Policy Service. That chain layer is **not** in this repo.
+## Built before vs during the hackathon
 
-**Built during the Dev3pack weekend:**
+This repo is a weekend port of [Tethran](https://github.com/Tethran/Tethran), which originally existed as an EVM / Sepolia app (TestUSDT, Solidity milestone escrow, a TypeScript backend and Policy Service) built for the W3Node hackathon. That chain layer is **not** in this repository.
 
-- The Solana program `programs/tethran_escrow` (Rust / Anchor): PDA-backed escrow vault, 6-decimal mock USDC faucet, client-signed `create_and_fund`, `approve`, `dispute`, on-chain 2-of-3 `cast_decision`, permissionless `release` with a 5% fee split, timeout `refund`, and a soulbound-style Receipt PDA.
-- Tests under `tests/`, local validator coverage, and this Solana workspace.
+**Already existed (not built during Dev3pack):**
 
-The web app now talks to this program from the browser via `@solana/wallet-adapter` (Phantom, Solflare) and a shared TypeScript client in `lib/escrow`. The client uses `@anchor-lang/core` 1.2.2, which matches this program's Anchor 1.2 IDL — not `@coral-xyz/anchor` 0.32, which is a different line and cannot load this IDL.
+- The product idea: milestone escrow, approval, dispute, refund, a platform fee, and settlement receipts.
+- The web UI under `app/` — Vite, React, TanStack Start, Tailwind, shadcn/ui, role dashboards, invoice and escrow screens. It was rewired to Solana this weekend; the original Ethereum/Solidity contracts were replaced, not reused.
+
+**Built during Dev3pack (27–29 November 2026), from the first commit in this repo onward:**
+
+- A new Rust / Anchor program, `tethran_escrow`, deployed on Solana devnet (`2hjCkuL2dt6S5xSjPUNqKEx35gBovK7v6JPfmrdxuC9p`): PDA escrow vault, mock USDC faucet, `create_and_fund`, `approve`, `dispute`, on-chain 2-of-3 `cast_decision`, permissionless `release` with a 5% fee, timeout `refund`, `submit_delivery`, and a Receipt PDA (tokenized invoice).
+- The TypeScript escrow client (`lib/escrow`) on `@anchor-lang/core` 1.2.2, `@solana/web3.js`, `@solana/spl-token`, and Solana wallet adapter (Phantom, Solflare), plus Solana Actions / Blinks.
+- AI delivery check (live Groq, with Gemini as a fallback): evidence from a GitHub repo and a live URL, scored against each acceptance criterion, with the verdict hash written on-chain.
+- Firecrawl v2 (`POST /v2/scrape`) as the live-URL evidence source, with an **Evidence fetched via Firecrawl** badge when a source was actually scraped that way.
+- AI arbiter: when the milestone's arbiter is the server-held AI key and confidence is high enough, it casts a `cast_decision` vote; two of three settle.
+- Public receipts and `/u/:wallet` reputation, a skills marketplace, Demo Mode (server-held demo wallets, auto top-up so the client cannot run dry), a Vercel production build, and a Pollar island (email / Google sign-in, embedded Solana devnet wallet, sandbox naira cash-out).
+
+The app talks to this program from the browser via `@solana/wallet-adapter` and the shared client in `lib/escrow`. That client uses `@anchor-lang/core` 1.2.2, which matches this program's Anchor 1.2 IDL — not `@coral-xyz/anchor` 0.32, which cannot load this IDL.
 
 
 ## Credits
@@ -230,7 +242,7 @@ CLUSTER=devnet   npm run demo:init
 # then add the printed DEMO_*_KEYPAIR paths to .env and restart the app.
 ```
 
-The script writes `keys/demo-*.json` (gitignored) and mints test USDC. On localnet it airdrops SOL; on devnet it transfers a small amount of SOL from the deployer and leaves a reserve (`DEMO_FUND_SOL` default 0.2, `DEMO_AUTHORITY_RESERVE_SOL` default 2). Those keypairs must never be committed.
+The script writes `keys/demo-*.json` (gitignored) and mints test USDC. HTTP e2e (`npm run demo:e2e`) uses a **separate** set of wallets (`keys/e2e-*.json`, `E2E_*_KEYPAIR`) so test runs never write receipts to the public demo freelancer's `/u/` page. On localnet it airdrops SOL; on devnet it transfers a small amount of SOL from the deployer and leaves a reserve (`DEMO_FUND_SOL` default 0.2, `DEMO_AUTHORITY_RESERVE_SOL` default 2). Those keypairs must never be committed.
 
 ### Demo walkthrough (happy path)
 

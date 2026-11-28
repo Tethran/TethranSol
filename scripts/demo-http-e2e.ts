@@ -1,13 +1,38 @@
 /**
- * HTTP end-to-end of Demo Mode against a running local app + validator.
+ * HTTP + on-chain end-to-end against a running app.
+ * Delivery check / AI arbiter go through the app's HTTP API.
+ * Fund, submit, approve, dispute, vote, release and cash-out are signed
+ * locally with keys/e2e-*.json (or E2E_*_KEYPAIR), never with the public
+ * Demo Mode wallets, so test runs cannot dirty /u/ reputation.
  * Does not print keypair secrets.
  *
  *   BASE_URL=http://localhost:3000 npx tsx scripts/demo-http-e2e.ts
+ *   VITE_SOLANA_CLUSTER=devnet BASE_URL=https://tethran-solana.vercel.app npx tsx scripts/demo-http-e2e.ts
  */
 import { randomBytes } from "node:crypto";
 import { resolve } from "node:path";
-import { clientFromEnv, fetchMilestone, fetchReceipt, fetchReceiptsByProvider, hexToBytes, nodeWallet } from "../lib/escrow";
-import { loadDemoKey } from "../lib/demo";
+import { PublicKey } from "@solana/web3.js";
+import {
+  approve,
+  buildTransferWithMemo,
+  castDecision,
+  clientFromEnv,
+  createAndFund,
+  dispute,
+  fetchConfig,
+  fetchMilestone,
+  fetchReceipt,
+  fetchReceiptsByProvider,
+  hexToBytes,
+  mintTestUsdc,
+  nodeWallet,
+  release,
+  sendSigned,
+  submitDelivery,
+  tokenBalance,
+  usdToBase,
+} from "../lib/escrow";
+import { loadE2eKey } from "../lib/demo";
 import { envMap, loadRootEnv } from "./load-env";
 
 const BASE = process.env.BASE_URL || "http://localhost:3000";
@@ -63,16 +88,83 @@ function ok(name: string, cond: boolean, detail?: unknown) {
   console.log(`PASS  ${name}`);
 }
 
-async function action(body: Record<string, unknown>) {
-  const r = await post("/api/demo/action", body);
-  if (r.status !== 200 || !r.json.tx) {
-    throw new Error(`${body.action} failed (${r.status}): ${r.json.error ?? JSON.stringify(r.json)}`);
+function e2eKeys() {
+  const client = loadE2eKey("client");
+  const provider = loadE2eKey("provider");
+  const arbiter = loadE2eKey("arbiter");
+  if (!client || !provider || !arbiter) {
+    throw new Error("E2E keypairs missing. Set E2E_CLIENT_KEYPAIR / E2E_PROVIDER_KEYPAIR / E2E_ARBITER_KEYPAIR (see .env.example).");
   }
-  return r.json as { tx: string; explorer: string; action: string; role: string };
+  return { client, provider, arbiter };
+}
+
+async function action(body: Record<string, unknown>) {
+  const { client, provider, arbiter } = e2eKeys();
+  const env = envMap();
+  const role = body.role === "provider" ? "provider" : body.role === "arbiter" ? "arbiter" : "client";
+  const signer = role === "provider" ? provider : role === "arbiter" ? arbiter : client;
+  const { program, connection, mint, cfg } = clientFromEnv(env, nodeWallet(signer));
+  const midBytes = body.milestoneId ? hexToBytes(String(body.milestoneId)) : undefined;
+  let sig = "";
+  const act = String(body.action ?? "");
+  if (act === "fund") {
+    const amount = usdToBase(Number(body.amountUsd));
+    const have = await tokenBalance(connection, mint, client.publicKey);
+    if (have < amount) {
+      await mintTestUsdc(clientFromEnv(env, nodeWallet(client)).program, client.publicKey, client.publicKey, usdToBase(2000));
+    }
+    const funded = clientFromEnv(env, nodeWallet(client));
+    sig = await createAndFund(funded.program, client.publicKey, {
+      milestoneId: midBytes!,
+      provider: provider.publicKey,
+      arbiter: arbiter.publicKey,
+      amount,
+      timeoutUnix: Number(body.timeoutUnix) || Math.floor(Date.now() / 1000) + 7 * 24 * 3600,
+    });
+  } else if (act === "submit") {
+    const asProvider = clientFromEnv(env, nodeWallet(provider));
+    sig = await submitDelivery(asProvider.program, provider.publicKey, midBytes!, hexToBytes(String(body.verdictHash)), [provider]);
+  } else if (act === "approve") {
+    const asClient = clientFromEnv(env, nodeWallet(client));
+    sig = await approve(asClient.program, client.publicKey, midBytes!);
+  } else if (act === "dispute") {
+    const party = role === "provider" ? provider : client;
+    const p = clientFromEnv(env, nodeWallet(party));
+    sig = await dispute(p.program, party.publicKey, midBytes!, [party]);
+  } else if (act === "vote") {
+    const party = role === "provider" ? provider : role === "arbiter" ? arbiter : client;
+    const p = clientFromEnv(env, nodeWallet(party));
+    sig = await castDecision(p.program, party.publicKey, client.publicKey, midBytes!, Boolean(body.releaseToProvider), [party]);
+  } else if (act === "release") {
+    const onchain = await fetchConfig(program);
+    sig = await release(program, signer.publicKey, provider.publicKey, onchain.feeRecipient, midBytes!);
+  } else if (act === "refund") {
+    const { refund } = await import("../lib/escrow");
+    sig = await refund(program, signer.publicKey, client.publicKey, midBytes!);
+  } else if (act === "cashout") {
+    const amount = usdToBase(Number(body.amountUsd));
+    const onchain = await fetchConfig(program);
+    const settlement = onchain.feeRecipient;
+    const memo = String(body.memo ?? "tethran:payout:e2e").slice(0, 120);
+    const asProvider = clientFromEnv(env, nodeWallet(provider));
+    const tx = await buildTransferWithMemo(asProvider.connection, provider.publicKey, asProvider.mint, settlement, amount, memo);
+    tx.partialSign(provider);
+    sig = await sendSigned(asProvider.connection, tx);
+  } else {
+    throw new Error(`Unknown e2e action ${act}`);
+  }
+  return { tx: sig, explorer: `https://explorer.solana.com/tx/${sig}?cluster=${cfg.cluster}`, action: act, role };
 }
 
 async function main() {
   loadRootEnv(resolve(__dirname, ".."));
+  process.env.E2E_CLIENT_KEYPAIR ||= resolve(__dirname, "..", "keys/e2e-client.json");
+  process.env.E2E_PROVIDER_KEYPAIR ||= resolve(__dirname, "..", "keys/e2e-provider.json");
+  process.env.E2E_ARBITER_KEYPAIR ||= resolve(__dirname, "..", "keys/e2e-arbiter.json");
+  if (process.env.CLUSTER && !process.env.VITE_SOLANA_CLUSTER) process.env.VITE_SOLANA_CLUSTER = process.env.CLUSTER;
+  if ((process.env.VITE_SOLANA_CLUSTER || "") === "devnet" && !process.env.VITE_SOLANA_RPC && !process.env.SOLANA_RPC) {
+    process.env.VITE_SOLANA_RPC = "https://api.devnet.solana.com";
+  }
   const status = await get("/api/demo/status");
   ok("GET /api/demo/status enabled", status.status === 200 && status.json.enabled === true, status.json);
   ok("demo identities present", Boolean(status.json.identities?.client && status.json.identities?.provider && status.json.identities?.arbiter));
@@ -105,8 +197,8 @@ async function main() {
   ok("sandbox cash-out", Boolean(cashout.tx));
 
   const env = envMap();
-  const provider = loadDemoKey("provider");
-  if (!provider) throw new Error("demo provider key missing");
+  const provider = loadE2eKey("provider");
+  if (!provider) throw new Error("e2e provider key missing");
   const { program } = clientFromEnv(env, nodeWallet(provider));
   const funded = await fetchMilestone(program, hexToBytes(happyId));
   ok(

@@ -68,3 +68,10 @@ export function demoIdentities(): DemoIdentities | null {
     arbiter: arbiter.publicKey.toBase58(),
   };
 }
+
+/** HTTP e2e wallets. Kept separate from the public Demo Mode keys so test runs cannot dirty /u/ reputation. */
+export function loadE2eKey(role: DemoRole): Keypair | null {
+  loadRootEnv();
+  const upper = role.toUpperCase();
+  return fromSecretOrFile(`E2E_${upper}_SECRET`, `E2E_${upper}_KEYPAIR`);
+}

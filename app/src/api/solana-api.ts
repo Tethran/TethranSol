@@ -37,6 +37,7 @@ import type {
   MilestoneStatus, Earnings, Proposal, Receipt, ReconRow, WalletActivity, WalletReview,
 } from "./types";
 import { findMilestone, loadContracts, loadDemoKeys, newId, patchMilestone, randomMilestoneId, upsertContract, type StoredContract, type StoredMilestone } from "@/solana/store";
+import { receiptTitle } from "@demo";
 import { getConfig, readSession, requireWallet } from "@/solana/session";
 import { appPublicOrigin, envSettlement } from "@/solana/env";
 import { demoKeypair, type Via } from "./wallet";
@@ -828,7 +829,7 @@ export const api = {
       return {
         id: hex,
         milestoneId: hex,
-        milestoneTitle: "Completed job",
+        milestoneTitle: receiptTitle(hex) ?? "Completed job",
         amount,
         date: minted ? new Date(minted * 1000).toISOString().slice(0, 10) : "",
         tokenId: invoiceNumber(hex),

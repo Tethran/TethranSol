@@ -47,8 +47,8 @@ export function ProfilePage() {
                 <li key={r.id}>
                   <Link to="/receipt/$id" params={{ id: r.milestoneHex ?? r.id }} className="flex items-center justify-between gap-3 rounded-[var(--radius-card)] border bg-surface p-4 hover:border-ink">
                     <span>
-                      <span className="block font-medium">{r.date || "Receipt"}</span>
-                      <span className="text-sm text-muted-foreground">{r.disputed ? "Had a dispute · " : ""}{r.onTime === false ? "Late" : "On time"}</span>
+                      <span className="block font-medium">{r.milestoneTitle && r.milestoneTitle !== "Completed job" && r.milestoneTitle !== "On-chain milestone" ? r.milestoneTitle : (r.date || "Receipt")}</span>
+                      <span className="text-sm text-muted-foreground">{r.date ? `${r.date} · ` : ""}{r.disputed ? "Had a dispute · " : ""}{r.onTime === false ? "Late" : "On time"}</span>
                     </span>
                     <span className="font-mono">{usd(r.net ?? r.amount)}</span>
                   </Link>

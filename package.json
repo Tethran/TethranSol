@@ -11,7 +11,8 @@
     "smoke:local": "bash scripts/local-smoke.sh",
     "test:action": "tsx scripts/test-action.ts",
     "demo:init": "tsx scripts/demo-init.ts",
-    "demo:e2e": "tsx scripts/demo-http-e2e.ts"
+    "demo:e2e": "tsx scripts/demo-http-e2e.ts",
+    "demo:seed": "tsx scripts/rotate-public-demo.ts"
   },
   "dependencies": {
     "@anchor-lang/core": "^1.2.2",
