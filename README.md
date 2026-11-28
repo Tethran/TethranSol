@@ -222,6 +222,7 @@ If the milestone's arbiter is the server-held AI key (`AI_ARBITER_KEYPAIR`) and 
 - `/verdict/:hash` shows the stored verdict document.
 - `/u/:wallet` aggregates Receipt PDAs for that provider (jobs, earned, disputes, on-time) into a simple badge score.
 - `/market` lists skill listings by category, with starting prices in naira and an indicative USDC amount. **Hire** opens a prefilled contract. Demo seed listings are labelled. Listings, messages and verdicts are stored in a JSON file (`data/store.json`, or `TETHRAN_DATA_DIR` — on Vercel this is `/tmp/tethran-data`).
+- **Known limitation:** the AI delivery check (the document behind the on-chain verdict hash) lives in that server store. On Vercel the store is `/tmp`, so it can be lost between serverless instances. When it is missing, the other party still sees the on-chain delivery time and verdict hash, and the freelancer's own browser keeps the full check. Escrow state, funds, approvals, votes and releases are all on-chain and are never affected. A production deploy should point the store at Supabase (an adapter is in `lib/store/supabase.ts`).
 - Each milestone has a simple polling message thread (not realtime).
 
 ## Pollar
