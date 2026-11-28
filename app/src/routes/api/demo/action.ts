@@ -19,6 +19,7 @@ import {
   release,
   sendSigned,
   submitDelivery,
+  tokenBalance,
   usdToBase,
 } from "@escrow";
 import { jsonError, jsonOk, loadRootEnv, readJson } from "@store";
@@ -81,6 +82,16 @@ export const Route = createFileRoute("/api/demo/action")({
             if (amount <= 0n) return jsonError("amountUsd must be greater than zero");
             const timeoutUnix = Number(body.timeoutUnix) || Math.floor(Date.now() / 1000) + 7 * 24 * 3600;
             const funded = clientFromEnv(env, nodeWallet(clientKp));
+            // Keep the demo from running dry: the test mint is permissionless, so top the client
+            // wallet up whenever it holds under $500 (or less than this milestone needs).
+            try {
+              const have = await tokenBalance(funded.connection, funded.mint, clientKp.publicKey);
+              if (have < 500_000_000n || have < amount) {
+                await mintTestUsdc(funded.program, clientKp.publicKey, clientKp.publicKey, 2_000_000_000n);
+              }
+            } catch {
+              /* fall through; createAndFund reports the real error */
+            }
             sig = await createAndFund(funded.program, clientKp.publicKey, {
               milestoneId: mid(),
               provider: providerKp.publicKey,

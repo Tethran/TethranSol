@@ -1,3 +1,4 @@
+import "@pollar/react/styles.css";
 import { usePollar } from "@pollar/react";
 
 /** Must only render under PollarProvider, and only on the client. */
