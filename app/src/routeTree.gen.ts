@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ActionsDotjsonRouteImport } from './routes/actions[.]json'
 import { Route as AppRouteImport } from './routes/app'
+import { Route as JoinRouteImport } from './routes/join'
 import { Route as MarketRouteImport } from './routes/market'
 import { Route as TrustRouteImport } from './routes/trust'
 import { Route as ApiArbiterRouteImport } from './routes/api/arbiter'
@@ -56,6 +57,11 @@ const ActionsDotjsonRoute = ActionsDotjsonRouteImport.update({
 const AppRoute = AppRouteImport.update({
   id: '/app',
   path: '/app',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const JoinRoute = JoinRouteImport.update({
+  id: '/join',
+  path: '/join',
   getParentRoute: () => rootRouteImport,
 } as any)
 const MarketRoute = MarketRouteImport.update({
@@ -213,6 +219,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/actions.json': typeof ActionsDotjsonRoute
   '/app': typeof AppRouteWithChildren
+  '/join': typeof JoinRoute
   '/market': typeof MarketRoute
   '/trust': typeof TrustRoute
   '/api/arbiter': typeof ApiArbiterRoute
@@ -247,6 +254,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/actions.json': typeof ActionsDotjsonRoute
+  '/join': typeof JoinRoute
   '/market': typeof MarketRoute
   '/trust': typeof TrustRoute
   '/api/arbiter': typeof ApiArbiterRoute
@@ -283,6 +291,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/actions.json': typeof ActionsDotjsonRoute
   '/app': typeof AppRouteWithChildren
+  '/join': typeof JoinRoute
   '/market': typeof MarketRoute
   '/trust': typeof TrustRoute
   '/api/arbiter': typeof ApiArbiterRoute
@@ -320,6 +329,7 @@ export interface FileRouteTypes {
     | '/'
     | '/actions.json'
     | '/app'
+    | '/join'
     | '/market'
     | '/trust'
     | '/api/arbiter'
@@ -354,6 +364,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/actions.json'
+    | '/join'
     | '/market'
     | '/trust'
     | '/api/arbiter'
@@ -389,6 +400,7 @@ export interface FileRouteTypes {
     | '/'
     | '/actions.json'
     | '/app'
+    | '/join'
     | '/market'
     | '/trust'
     | '/api/arbiter'
@@ -425,6 +437,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ActionsDotjsonRoute: typeof ActionsDotjsonRoute
   AppRoute: typeof AppRouteWithChildren
+  JoinRoute: typeof JoinRoute
   MarketRoute: typeof MarketRoute
   TrustRoute: typeof TrustRoute
   ApiArbiterRoute: typeof ApiArbiterRoute
@@ -464,6 +477,13 @@ declare module '@tanstack/react-router' {
       path: '/app'
       fullPath: '/app'
       preLoaderRoute: typeof AppRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/join': {
+      id: '/join'
+      path: '/join'
+      fullPath: '/join'
+      preLoaderRoute: typeof JoinRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/market': {
@@ -719,6 +739,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ActionsDotjsonRoute: ActionsDotjsonRoute,
   AppRoute: AppRouteWithChildren,
+  JoinRoute: JoinRoute,
   MarketRoute: MarketRoute,
   TrustRoute: TrustRoute,
   ApiArbiterRoute: ApiArbiterRoute,

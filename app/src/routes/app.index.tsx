@@ -10,10 +10,9 @@ export const Route = createFileRoute("/app/")({
   component: RolePicker,
 });
 
-const ROLES: { to: "/app/dashboard" | "/pay/$id" | "/app/operator" | "/app/arbiter"; label: string; line: string; obj: ObjKey; params?: { id: string } }[] = [
-  { to: "/app/dashboard", label: "Freelancer", line: "Create contracts, get paid to your phone.", obj: "invoice" },
-  { to: "/pay/$id", label: "Client", line: "Fund a milestone. No account needed.", obj: "card" },
-  { to: "/app/operator", label: "Operator", line: "Set limits. Approve what the rules escalate.", obj: "gate" },
+const ROLES: { to: "/app/dashboard" | "/pay/$id" | "/app/arbiter"; label: string; line: string; obj: ObjKey; params?: { id: string } }[] = [
+  { to: "/app/dashboard", label: "Freelancer", line: "Deliver work and get paid in USDC.", obj: "invoice" },
+  { to: "/pay/$id", label: "Client", line: "Create a contract and fund escrow.", obj: "card" },
   { to: "/app/arbiter", label: "Arbiter", line: "Decide disputes, two of three.", obj: "scales" },
 ];
 
@@ -27,7 +26,7 @@ function RolePicker() {
   return (
     <div>
       <h1 className="display-section max-w-[14ch]"><span className="weight-light">Who are</span> you today?</h1>
-      <p className="mt-4 text-muted-foreground">Everything here runs on a test network with test tokens.</p>
+      <p className="mt-4 text-muted-foreground">Everything here runs on a test network with test tokens. This only changes what you see: your connected wallet decides what you can sign.</p>
       <div className="mt-10 grid gap-4 sm:grid-cols-2">
         {roles.map((r, k) => (
           <Link key={r.label} to={r.to} params={r.params as never} onClick={() => setRole(r.label.toLowerCase() as Role)}

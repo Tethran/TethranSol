@@ -6,6 +6,7 @@ import { PageHead } from "@/components/app/AppShell";
 import { Async, EmptyBlock, useApi } from "@/components/app/demo-state";
 import { QR } from "@/components/landing/ThreeSteps";
 import { SharePayLink } from "@/components/app/SharePayLink";
+import { ShareContract } from "@/components/app/ShareContract";
 import { Amount, pill, StatusChip, Ticket } from "@/components/tethran/ui";
 
 export const Route = createFileRoute("/app/invoice/$id")({
@@ -49,6 +50,7 @@ function InvoicePage() {
               <button className={pill({ variant: "ghost", size: "plain" })} onClick={() => (navigator.share ? navigator.share({ url: inv.payLink, title: inv.number }).catch(() => {}) : toast("Sharing isn't available here. Copy the link instead."))}><Share2 className="size-4" aria-hidden />Share</button>
               <Link to="/pay/$id" params={{ id: inv.id }} className={pill({ variant: "ghost", size: "plain" })}>Preview as client</Link>
             </div>
+            <div className="mt-4"><ShareContract milestoneId={inv.milestoneId} /></div>
             {inv.status !== "Paid" && (
               <div className="mt-4">
                 <SharePayLink milestoneId={inv.id} />

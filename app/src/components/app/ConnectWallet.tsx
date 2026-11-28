@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { useWallet } from "@solana/wallet-adapter-react";
 import { useWalletModal } from "@solana/wallet-adapter-react-ui";
 import { Coins, LogOut, Wallet } from "lucide-react";
-import { toast } from "sonner";
-import { api } from "@/api";
 import { shortAddress, clusterLabel, type WalletState } from "@/wallet/external";
 import { getConfig, subscribeSession } from "@/solana/session";
 import { cn } from "@/lib/utils";
@@ -99,24 +98,10 @@ export function ConnectWallet() {
         {shortAddress(address)}
       </button>
       <div className="invisible absolute right-0 z-50 mt-2 w-72 rounded-[var(--radius-card)] border bg-surface p-2 text-sm shadow-float group-hover:visible group-focus-within:visible">
-        <p className="px-2 py-1 text-xs text-muted-foreground">{clusterLabel(cfg.cluster)}. Not a login.</p>
-        <button
-          data-testid="get-test-usdt"
-          onClick={async () => {
-            try {
-              const r = await api.getTestUsdt(address);
-              toast.success(`100 test USDC sent to ${shortAddress(address)}`, {
-                description: r.explorer ? r.note : r.note,
-                action: r.explorer ? { label: "Explorer", onClick: () => window.open(r.explorer, "_blank") } : undefined,
-              });
-            } catch (e) {
-              toast.error((e as Error).message);
-            }
-          }}
-          className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left hover:bg-line/60"
-        >
-          <Coins className="size-4" aria-hidden />Get test USDC
-        </button>
+        <p className="px-2 py-1 text-xs text-muted-foreground">{clusterLabel(cfg.cluster)}. Your wallet decides what you can sign.</p>
+        <Link to="/app/wallet" data-testid="get-test-usdt" className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left hover:bg-line/60">
+          <Coins className="size-4" aria-hidden />Get test USDC (any amount)
+        </Link>
         <p className="px-2 pb-1 text-xs text-muted-foreground">You need a little SOL for transaction fees.</p>
         <button onClick={() => void disconnect()} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left hover:bg-line/60">
           <LogOut className="size-4" aria-hidden />Disconnect

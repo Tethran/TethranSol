@@ -16,6 +16,20 @@ Paste the public URLs after upload (files are already cut, with voiceover):
 
 The demo uses **Solana devnet** and **test USDC**. The naira cash-out in the videos and on the site is a labelled **sandbox** (a memo'd test-USDC transfer, not a live naira off-ramp).
 
+## Try it with two real wallets (no demo mode)
+
+Everything below is on Solana devnet with test USDC (no value). You need two wallets (two Phantom/Solflare accounts, or a Pollar email wallet for the freelancer) and a little devnet SOL for fees (the Wallet page has a **Get devnet SOL** button).
+
+1. **Client** connects a wallet on **Wallet** and mints **any amount** of test USDC (no cap; type `237.5` if you like).
+2. **Client** opens **Start a contract**, pastes the **freelancer's own wallet address**, sets a milestone with **any amount** and acceptance criteria. The arbiter defaults to the Tethran AI arbiter (a neutral third wallet that only votes if there is a dispute); paste a person's address to use a human arbiter instead.
+3. **Client** copies the **contract link** (`/join?c=…`, it holds the agreement but never a key) and sends it to the freelancer, then funds escrow from their own wallet (milestone ids are 32 random bytes, so nothing is guessable).
+4. **Freelancer** opens the link on their own device, connects their own wallet, and the page confirms "You are the freelancer on this contract". They submit a GitHub / live URL; the AI delivery check (Firecrawl for the live URL) runs and its verdict hash is written on-chain.
+5. **Client** approves (or either side opens a dispute: two of client / freelancer / arbiter decide on-chain); anyone can then **Release**: 95% to the freelancer, 5% fee, and a Receipt PDA.
+
+What each wallet may do is decided by the connected wallet, not by a role switch: only the client's wallet sees Approve, only the freelancer's wallet sees the delivery form, and a wallet that is not a party can only view. Escrows are also **discovered on-chain**: connect a wallet on a fresh browser and every escrow where it is client, freelancer or arbiter appears (titles come from the contract link). There is no admin, pause or operator key in this program: the only privileged account is the one-time `initialize` authority, and funds can only move by approve → release, a 2-of-3 vote, or the timeout refund.
+
+Headless proof with two fresh wallets plus a third arbiter wallet: `CLUSTER=devnet npx tsx scripts/e2e-two-wallets.ts` (custom amounts, deliver, approve, release; dispute, 2-of-3 refund).
+
 ## Built before vs during the hackathon
 
 This repo is a weekend port of [Tethran](https://github.com/Tethran/Tethran), which originally existed as an EVM / Sepolia app (TestUSDT, Solidity milestone escrow, a TypeScript backend and Policy Service) built for the W3Node hackathon. That chain layer is **not** in this repository.
@@ -219,7 +233,7 @@ If the milestone's arbiter is the server-held AI key (`AI_ARBITER_KEYPAIR`) and 
 1. Client starts a contract and funds escrow in SPL test USDC (wallet adapter or Demo Mode, or a Blink pay link).
 2. Freelancer delivers (GitHub + live URL). The AI check may use Firecrawl evidence. Client approves, or a 2-of-3 dispute settles, then anyone can `release`.
 3. The Receipt PDA is the invoice for that work.
-4. On the wallet or paid-out milestone page, **Payout with Pollar**: sign in (email, Google or GitHub), open a Solana wallet, send or receive stablecoins, optionally open Pollar's local ramp.
+4. On the wallet or paid-out milestone page, **Payout with Pollar**: sign in (email or Google), get a Solana wallet, and **use that wallet's address as the freelancer payout address** (copy it, or start a contract that pays it); the release sends the escrow payout straight to it and the page shows its Tethran test-USDC balance. Send, receive and balance open Pollar's own modals; the local ramp is Pollar's.
 5. **Cash out to naira** remains a labelled sandbox. It is not a Pollar ramp, and it does not send naira to a real bank.
 
 **How Pollar is integrated.**

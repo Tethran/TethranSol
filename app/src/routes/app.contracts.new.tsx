@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Check, Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { api } from "@/api";
 import { useExternalWallet } from "@/components/app/ConnectWallet";
@@ -13,6 +13,8 @@ import { PageHead } from "@/components/app/AppShell";
 import { Object3D } from "@/components/tethran/Object3D";
 import { PillButton, usd } from "@/components/tethran/ui";
 import { generateDemoKeys } from "@/solana/store";
+import { isDemoActive } from "@/solana/demo";
+import { samePubkey } from "@escrow";
 import { cn } from "@/lib/utils";
 
 type NewSearch = { provider?: string; title?: string; amountUsd?: string; criteria?: string };
@@ -39,24 +41,35 @@ function Builder() {
   const modal = useWalletModal();
   const extW = useExternalWallet();
   const [step, setStep] = useState(0);
-  const [client, setClient] = useState("Kofi Mensah Ltd");
-  const [email, setEmail] = useState("client@example.com");
+  const [client, setClient] = useState("");
+  const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [country, setCountry] = useState("NG");
-  const [providerName, setProviderName] = useState("Amara Studio");
+  const [providerName, setProviderName] = useState("");
   const [providerAddr, setProviderAddr] = useState(search.provider ?? "");
   const [arbiterAddr, setArbiterAddr] = useState("");
-  const [ms, setMs] = useState<M[]>([{ title: search.title ?? "Logo design", amount: search.amountUsd ?? "400", criteria: search.criteria ?? "Three concepts, one refined" }]);
+  const [ms, setMs] = useState<M[]>([{ title: search.title ?? "", amount: search.amountUsd ?? "", criteria: search.criteria ?? "" }]);
   const [signed, setSigned] = useState(false);
   const total = ms.reduce((a, m) => a + (Number(m.amount) || 0), 0);
-  const partiesOk = client.trim() && /\S+@\S+/.test(email) && isPubkey(providerAddr) && isPubkey(arbiterAddr) && extW.connected;
+  const providerIsClient = Boolean(extW.address && isPubkey(providerAddr) && samePubkey(extW.address, providerAddr));
+  const arbiterIsParty = Boolean(isPubkey(arbiterAddr) && ((extW.address && samePubkey(extW.address, arbiterAddr)) || (isPubkey(providerAddr) && samePubkey(providerAddr, arbiterAddr))));
+  const emailOk = !email.trim() || /\S+@\S+/.test(email);
+  const partiesOk = client.trim() && emailOk && isPubkey(providerAddr) && isPubkey(arbiterAddr) && !providerIsClient && !arbiterIsParty && extW.connected;
+  // The arbiter is a neutral third wallet. Default to the Tethran AI arbiter so a first contract needs no extra setup.
+  useEffect(() => {
+    if (arbiterAddr) return;
+    let live = true;
+    api.fetchAiArbiter().then((a) => { if (live && a.configured && a.publicKey) setArbiterAddr((cur) => cur || a.publicKey!); }).catch(() => undefined);
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const valid = [partiesOk, ms.length > 0 && ms.every((m) => m.title.trim() && Number(m.amount) > 0), true, signed && extW.connected][step];
 
   const fillDemo = () => {
     const keys = generateDemoKeys();
     setProviderAddr(keys.provider);
     setArbiterAddr(keys.arbiter);
-    toast.success("Demo provider and arbiter addresses filled. Their secret keys stay in this browser for solo dispute votes.");
+    toast.success("Demo freelancer and arbiter addresses filled.");
   };
 
   return (
@@ -68,25 +81,29 @@ function Builder() {
       <div className="rounded-[var(--radius-sheet)] border bg-surface p-6 shadow-soft md:p-8">
         {step === 0 && (
           <div className="grid gap-4">
-            <label className="grid gap-1.5 text-sm font-medium">Client name<input className={input} value={client} onChange={(e) => setClient(e.target.value)} /></label>
-            <label className="grid gap-1.5 text-sm font-medium">Client email<input className={input} type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+            <label className="grid gap-1.5 text-sm font-medium">Client name<input className={input} value={client} onChange={(e) => setClient(e.target.value)} placeholder="Your name or company" /></label>
+            <label className="grid gap-1.5 text-sm font-medium">Client email (optional)<input className={input} type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" /></label>
             <div className="grid gap-1.5 text-sm">
               <p className="font-medium">Client wallet</p>
               {extW.connected && extW.address
                 ? <p className="font-mono text-sm">{shortAddress(extW.address)} <span className="font-sans text-xs font-normal text-muted-foreground">— this connected wallet funds and approves.</span></p>
                 : <button type="button" onClick={() => modal.setVisible(true)} className="inline-flex min-h-11 w-fit items-center rounded-full border px-4 text-sm hover:border-ink">Connect Phantom or Solflare</button>}
             </div>
-            <label className="grid gap-1.5 text-sm font-medium">Freelancer name<input className={input} value={providerName} onChange={(e) => setProviderName(e.target.value)} /></label>
+            <label className="grid gap-1.5 text-sm font-medium">Freelancer name<input className={input} value={providerName} onChange={(e) => setProviderName(e.target.value)} placeholder="Who is doing the work" /></label>
             <label className="grid gap-1.5 text-sm font-medium">Freelancer Solana address
               <input className={input + " font-mono"} value={providerAddr} onChange={(e) => setProviderAddr(e.target.value.trim())} placeholder="Base58 public key" aria-invalid={!!providerAddr && !isPubkey(providerAddr)} />
               {providerAddr && !isPubkey(providerAddr) && <span className="text-xs font-normal text-danger">Not a valid Solana address (addresses are case-sensitive).</span>}
+              {providerIsClient && <span className="text-xs font-normal text-danger">The freelancer needs a different wallet from yours. Ask them for theirs (Phantom, Solflare, or a Pollar wallet).</span>}
+              {!providerAddr && <span className="text-xs font-normal text-muted-foreground">The freelancer's own wallet address: they get paid here. No Phantom? They can sign in with Pollar on the Wallet page and copy the address.</span>}
             </label>
             <label className="grid gap-1.5 text-sm font-medium">Arbiter Solana address
               <input className={input + " font-mono"} value={arbiterAddr} onChange={(e) => setArbiterAddr(e.target.value.trim())} placeholder="Base58 public key" aria-invalid={!!arbiterAddr && !isPubkey(arbiterAddr)} />
               {arbiterAddr && !isPubkey(arbiterAddr) && <span className="text-xs font-normal text-danger">Not a valid Solana address (addresses are case-sensitive).</span>}
+              {arbiterIsParty && <span className="text-xs font-normal text-danger">The arbiter must be a neutral third wallet, not the client or the freelancer.</span>}
+              <span className="text-xs font-normal text-muted-foreground">The arbiter only votes if there is a dispute (two of three decide). Filled with the Tethran AI arbiter by default; paste a person's address to use a human instead.</span>
             </label>
             <div className="flex flex-wrap gap-2">
-              <button type="button" onClick={fillDemo} className="inline-flex min-h-11 w-fit items-center rounded-full border px-4 text-sm hover:border-ink">Generate demo provider & arbiter keys</button>
+              {isDemoActive() && <button type="button" onClick={fillDemo} className="inline-flex min-h-11 w-fit items-center rounded-full border px-4 text-sm hover:border-ink">Fill demo freelancer & arbiter</button>}
               <button type="button" onClick={async () => {
                 try {
                   const a = await api.fetchAiArbiter();
@@ -108,8 +125,8 @@ function Builder() {
               <fieldset key={k} className="grid gap-3 rounded-[var(--radius-card)] border p-4">
                 <legend className="px-1 font-mono text-xs text-muted-foreground">Milestone {k + 1}</legend>
                 <div className="grid gap-3 sm:grid-cols-[1fr_140px]">
-                  <input aria-label="Title" className={input} placeholder="Title" value={m.title} onChange={(e) => setMs(ms.map((x, j) => j === k ? { ...x, title: e.target.value } : x))} />
-                  <input aria-label="Amount in dollars" className={input + " font-mono"} inputMode="decimal" placeholder="$" value={m.amount} onChange={(e) => setMs(ms.map((x, j) => j === k ? { ...x, amount: e.target.value.replace(/[^\d.]/g, "") } : x))} />
+                  <input aria-label="Title" className={input} placeholder="e.g. Logo design" value={m.title} onChange={(e) => setMs(ms.map((x, j) => j === k ? { ...x, title: e.target.value } : x))} />
+                  <input aria-label="Amount in dollars" className={input + " font-mono"} inputMode="decimal" placeholder="Any amount, e.g. 250" value={m.amount} onChange={(e) => setMs(ms.map((x, j) => j === k ? { ...x, amount: e.target.value.replace(/[^\d.]/g, "") } : x))} />
                 </div>
                 <input aria-label="Acceptance criteria" className={input} placeholder="Done when… (separate criteria with ;)" value={m.criteria} onChange={(e) => setMs(ms.map((x, j) => j === k ? { ...x, criteria: e.target.value } : x))} />
                 {ms.length > 1 && <button onClick={() => setMs(ms.filter((_, j) => j !== k))} className="inline-flex min-h-11 w-fit items-center gap-1 text-sm text-muted-foreground hover:text-danger"><Trash2 className="size-4" aria-hidden />Remove</button>}

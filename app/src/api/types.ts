@@ -31,6 +31,8 @@ export interface Milestone {
   disputeReason?: string;
   /** On-chain 2-of-3 votes. true = release to the freelancer, false = refund, null = not yet voted. */
   votes?: { client: boolean | null; provider: boolean | null; arbiter: boolean | null };
+  /** Wallet addresses of the three parties (from the contract), so the UI can show only the actions the connected wallet may take. */
+  parties?: { client: string; provider: string; arbiter: string };
   /** Result of asking the AI arbiter to vote (persisted after a successful request). */
   aiArbiter?: AiArbiterVote;
 }

@@ -16,6 +16,9 @@ import { SharePayLink } from "@/components/app/SharePayLink";
 import { TxLink } from "@/components/app/TxLink";
 import { cn } from "@/lib/utils";
 import { isDemoActive, readDemo } from "@/solana/demo";
+import { useExternalWallet } from "@/components/app/ConnectWallet";
+import { ShareContract } from "@/components/app/ShareContract";
+import { samePubkey } from "@escrow";
 import { friendlyOnchainMessage } from "@/lib/onchain-error";
 
 export const Route = createFileRoute("/app/milestone/$id")({
@@ -68,6 +71,7 @@ function MilestonePage() {
   const [files, setFiles] = useState<File[]>([]);
   const [disputeReason, setDisputeReason] = useState("");
   const demo = useDemoSigner();
+  const ext = useExternalWallet();
   const run = async (fn: () => Promise<unknown>, ok: string, action?: string) => {
     setBusy(true);
     setActing(action ?? null);
@@ -77,10 +81,22 @@ function MilestonePage() {
     <Async q={q} rows={3} empty={<EmptyBlock title="This milestone doesn't exist." />}>
       {({ milestone: m, contract: c, proposal }) => {
         const st = m.status;
+        // Your role comes from the connected wallet, not a switch: only a party can sign for that party.
+        const myRole: "client" | "freelancer" | "arbiter" | null =
+          ext.address && m.parties
+            ? samePubkey(ext.address, m.parties.client) ? "client" : samePubkey(ext.address, m.parties.provider) ? "freelancer" : samePubkey(ext.address, m.parties.arbiter) ? "arbiter" : null
+            : null;
+        const isClient = myRole === "client";
+        const isFreelancer = myRole === "freelancer";
         return (
           <div className="grid gap-8 grid-cols-1 lg:grid-cols-[1.4fr_1fr] *:min-w-0">
             <div>
               <PageHead eyebrow={c.title} title={m.title}><StatusChip status={st} /></PageHead>
+              <p data-testid="my-role" className="mb-4 rounded-[var(--radius-input)] border border-dashed bg-surface p-3 text-sm">
+                {!ext.connected ? "Connect your wallet to act on this contract. The wallet you connect decides what you can sign."
+                  : myRole ? <>You are the <span className="font-medium">{myRole}</span> on this contract.{myRole === "client" ? " You fund, approve or dispute." : myRole === "freelancer" ? " You deliver the work and get paid on release." : " You vote only if there is a dispute."}</>
+                  : "This wallet is not a party to this contract. You can view it, but not sign."}
+              </p>
               <Card><Amount value={m.amount} fee={m.fee} /><p className="mt-4 text-sm text-muted-foreground">Done when: {m.criteria}</p></Card>
               {(st === "Funded" || st === "In review" || st === "Disputed") && (
                 <p data-testid="timeout-refund-note" className="mt-4 text-sm text-muted-foreground">
@@ -152,8 +168,8 @@ function MilestonePage() {
                       </li>
                     ))}
                   </ul>
-                ) : <p className="mt-2 text-sm text-muted-foreground">Nothing submitted yet.</p>}
-                {m.live && st !== "Paid out" && (
+                ) : <p className="mt-2 text-sm text-muted-foreground">{m.deliveryCheck || st === "In review" ? "The freelancer recorded a delivery on-chain. Their evidence links appear in the AI check below." : "Nothing submitted yet."}</p>}
+                {m.live && st !== "Paid out" && isFreelancer && (
                   <form className="mt-4 grid gap-2" data-testid="evidence-form" onSubmit={(e) => {
                     e.preventDefault();
                     if (!note.trim() && !githubUrl.trim() && !liveUrl.trim() && files.length === 0) return;
@@ -253,7 +269,8 @@ function MilestonePage() {
                   </button>
                 </Card>
               )}
-              {!m.live && <Card><p className="text-sm">Not funded yet. Share the invoice or a Blink pay link so the client can fund escrow from a Solana wallet.</p><div className="mt-3"><SharePayLink milestoneId={m.id} compact /></div></Card>}
+              {!m.live && <Card><p className="text-sm">Not funded yet. The client funds escrow from their own Solana wallet. Send the contract link to the client, the freelancer and the arbiter, or share a Blink pay link.</p><div className="mt-3 flex flex-wrap gap-2"><ShareContract milestoneId={m.id} compact /><SharePayLink milestoneId={m.id} compact /></div></Card>}
+              {m.live && <Card><p className="text-sm font-medium">Invite the other parties</p><div className="mt-2"><ShareContract milestoneId={m.id} /></div></Card>}
               {(st === "Disputed" || m.disputed || (m.votes && (m.votes.client != null || m.votes.provider != null || m.votes.arbiter != null))) && (() => {
                 const votes = m.votes ?? { client: null, provider: null, arbiter: null };
                 const ai = m.aiArbiter;
@@ -267,13 +284,13 @@ function MilestonePage() {
                   : `${releaseCount + refundCount} of 3 votes in`;
                 const reasoning = ai?.summary || m.deliveryCheck?.summary;
                 const confidence = ai?.confidence ?? m.deliveryCheck?.confidence;
-                const role = isDemoActive() ? readDemo().role : "client";
+                const role = myRole === "freelancer" ? "provider" : myRole === "arbiter" ? "arbiter" : "client";
                 const myVote = role === "provider" ? votes.provider : role === "arbiter" ? votes.arbiter : votes.client;
                 const already = myVote != null;
                 return (
                   <Card data-testid="dispute-panel">
                     <h2 className="text-xl">Dispute</h2>
-                    <p className="mt-1 text-sm text-muted-foreground">Two of client, freelancer and AI arbiter decide on-chain.{isDemoActive() ? " The DEMO role switcher picks whose key signs." : ""}</p>
+                    <p className="mt-1 text-sm text-muted-foreground">Two of client, freelancer and AI arbiter decide on-chain.{isDemoActive() ? " The connected wallet decides whose vote you cast." : ""}</p>
                     {m.disputeReason ? <p className="mt-3 text-sm" data-testid="dispute-reason"><span className="font-medium">Reason: </span>{m.disputeReason}</p> : null}
                     <p className="mt-3 text-sm font-medium" data-testid="vote-tally">{tally}</p>
                     <ul className="mt-2 grid gap-1 text-sm" data-testid="vote-list">
@@ -296,14 +313,15 @@ function MilestonePage() {
                     {m.live && st === "Disputed" && already && (
                       <p className="mt-3 text-sm">Your vote is in: {voteText(myVote)}</p>
                     )}
-                    {m.live && st === "Disputed" && !already && (
+                    {m.live && st === "Disputed" && !already && myRole === null && <p className="mt-3 text-sm text-muted-foreground">Only the client, the freelancer or the arbiter can vote.</p>}
+                    {m.live && st === "Disputed" && !already && myRole !== null && (
                       <div className="mt-3 flex flex-wrap gap-2">
-                        {isDemoActive() && readDemo().role === "arbiter" ? (
+                        {myRole === "arbiter" ? (
                           <>
                             <button data-testid="arbiter-vote-release" disabled={busy} onClick={() => run(() => api.arbiterVote(m.id, true), "Arbiter vote recorded.")} className="min-h-11 rounded-full bg-ink px-5 text-sm text-on-dark disabled:opacity-40">Release to provider</button>
                             <button data-testid="arbiter-vote-refund" disabled={busy} onClick={() => run(() => api.arbiterVote(m.id, false), "Arbiter vote recorded.")} className="min-h-11 rounded-full border px-5 text-sm hover:border-danger disabled:opacity-40">Refund client</button>
                           </>
-                        ) : isDemoActive() && readDemo().role === "provider" ? (
+                        ) : myRole === "freelancer" ? (
                           <>
                             <button data-testid="provider-vote-release" disabled={busy} onClick={() => run(() => api.providerVote(m.id, true), "Freelancer vote recorded.")} className="min-h-11 rounded-full bg-ink px-5 text-sm text-on-dark disabled:opacity-40">Release to me</button>
                             <button data-testid="provider-vote-refund" disabled={busy} onClick={() => run(() => api.providerVote(m.id, false), "Freelancer vote recorded.")} className="min-h-11 rounded-full border px-5 text-sm hover:border-danger disabled:opacity-40">Refund the client</button>
@@ -319,7 +337,14 @@ function MilestonePage() {
                   </Card>
                 );
               })()}
-              {m.live && (st === "In review" || st === "Funded") && (
+              {m.live && (st === "In review" || st === "Funded") && isFreelancer && (
+                <div className="grid gap-2" data-testid="freelancer-actions">
+                  <p className="text-sm text-muted-foreground">Waiting for the client to approve. If the client does not, you can open a dispute and two of three parties decide.</p>
+                  <button data-testid="open-dispute-freelancer" disabled={busy} onClick={() => run(() => api.setMilestoneStatus(m.id, "Disputed", { reason: "Freelancer opened a dispute" }), "Dispute opened. Two of three parties decide.", "dispute")} className="min-h-11 rounded-full border text-sm hover:border-danger hover:text-danger">{acting === "dispute" ? "Opening dispute…" : "Open a dispute"}</button>
+                </div>
+              )}
+              {m.live && (st === "In review" || st === "Funded") && !isClient && !isFreelancer && <p className="text-sm text-muted-foreground" data-testid="waiting-client">Only the client's wallet can approve this work.</p>}
+              {m.live && (st === "In review" || st === "Funded") && isClient && (
                 <div className="grid gap-2">
                   <PillButton data-testid="approve-work" variant="ink" size="lg" className="justify-between" disabled={busy} onClick={() => run(() => api.setMilestoneStatus(m.id, "Approved"), "Work approved on-chain by the client's wallet.")}>Approve work</PillButton>
                   <label htmlFor="dispute-reason" className="mt-2 text-sm text-muted-foreground">Reason for the dispute (optional)</label>

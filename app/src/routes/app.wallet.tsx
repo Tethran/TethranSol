@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { ArrowDownLeft, ArrowUpRight, Coins, Wallet } from "lucide-react";
 import { useRef, useState } from "react";
+import { airdropSol } from "@/solana/airdrop";
 import { toast } from "sonner";
 import { api, WALLET_USERS, type WalletUser } from "@/api";
 import { PageHead } from "@/components/app/AppShell";
@@ -21,12 +22,14 @@ const newKey = () => `topup-${crypto.randomUUID()}`;
 
 function WalletPage() {
   const ext = useExternalWallet();
-  const [who, setWho] = useState<WalletUser>("client");
+  const who: WalletUser = "client";
   const balance = useApi(["wallet-balance", who, ext.address ?? ""], () => api.walletBalance(who));
   const activity = useApi(["wallet-activity", who], () => api.walletActivity(who));
   const [amount, setAmount] = useState("100");
   const [busy, setBusy] = useState(false);
   const key = useRef(newKey());
+  const [solBusy, setSolBusy] = useState(false);
+  const sol = { busy: solBusy, set: setSolBusy };
   const add = async () => {
     const usdAmount = Number(amount);
     if (!(usdAmount >= 1)) return;
@@ -51,27 +54,19 @@ function WalletPage() {
       <PageHead eyebrow="Solana wallet" light="Your" title="wallet." />
       <p className="mb-6 flex items-start gap-2 rounded-[var(--radius-input)] border border-dashed border-progress bg-progress/10 p-3 text-sm">
         <Wallet className="mt-0.5 size-4 shrink-0" aria-hidden />
-        <span><span className="font-medium">Wallet.</span> Balances are test USDC on Solana ({ext.cluster}). Not real money. Connect Phantom or Solflare, then mint test USDC from the faucet.</span>
+        <span><span className="font-medium">Wallet.</span> Balances are test USDC on Solana ({ext.cluster}). Not real money. Connect Phantom or Solflare (or sign in with Pollar below), then mint test USDC from the faucet.</span>
       </p>
-      <div role="tablist" aria-label="Whose wallet" className="mb-6 inline-flex rounded-full border bg-surface p-1">
-        {WALLET_USERS.map((u) => (
-          <button key={u.role} role="tab" aria-selected={who === u.role} data-testid={`wallet-user-${u.role}`} onClick={() => setWho(u.role)}
-            className={cn("min-h-10 rounded-full px-4 text-sm", who === u.role ? "bg-ink text-on-dark" : "hover:bg-line/60")}>
-            {u.name} <span className="opacity-70">({u.as})</span>
-          </button>
-        ))}
-      </div>
       <div className="grid gap-6 grid-cols-1 md:grid-cols-2">
         <Card>
           <div className="flex items-center justify-between"><h2 className="text-xl">Balance</h2></div>
           <p className="mt-4 font-display text-5xl font-semibold tracking-[-0.04em]" data-testid="wallet-balance">
             {balance.isPending ? "…" : balance.data === null || balance.data === undefined ? "unavailable" : usd(balance.data)}
           </p>
-          <p className="mt-1 text-sm text-muted-foreground">test USDC · {person.name}</p>
+          <p className="mt-1 text-sm text-muted-foreground">test USDC · {ext.address ? `${ext.address.slice(0, 4)}…${ext.address.slice(-4)}` : person.name}</p>
           <p className="mt-4 text-sm text-muted-foreground">Payouts for your work arrive here when a milestone is released on-chain. You can also fund a milestone from this wallet when you are the client.</p>
         </Card>
         <Card>
-          <div className="flex items-center justify-between"><h2 className="text-xl">Get test USDC</h2><SimTag className="text-muted-foreground" /></div>
+          <div className="flex items-center justify-between"><h2 className="text-xl">Get test USDC</h2></div>
           <label className="mt-4 grid gap-1.5 text-sm font-medium">Amount in dollars
             <input aria-label="Amount to add" inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value.replace(/[^\d.]/g, "")); key.current = newKey(); }}
               className="h-12 w-full rounded-[var(--radius-input)] border bg-background px-4 font-mono focus:border-ink focus:outline-none" />
@@ -80,7 +75,13 @@ function WalletPage() {
             className="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-ink px-5 text-sm font-medium text-on-dark disabled:opacity-40">
             <Coins className="size-4" aria-hidden />{busy ? "Minting…" : `Mint ${Number(amount) >= 1 ? usd(Number(amount)) : ""} test USDC`}
           </button>
-          <p className="mt-2 text-xs text-muted-foreground">On-chain faucet. 1 USD = 1 test USDC (6 decimals). You need a little SOL in the same wallet to pay the network fee.</p>
+          <p className="mt-2 text-xs text-muted-foreground">On-chain faucet: type any amount. 1 USD = 1 test USDC (6 decimals). Free test tokens with no value. You need a little SOL in the same wallet to pay the network fee.</p>
+          <button data-testid="airdrop-sol" disabled={!ext.connected || sol.busy} onClick={async () => {
+            sol.set(true);
+            try { const sig = await airdropSol(ext.address!); toast.success("1 devnet SOL requested", { description: `Transaction ${sig.slice(0, 8)}…` }); }
+            catch (e) { toast.error((e as Error).message, { action: { label: "Open faucet", onClick: () => window.open("https://faucet.solana.com", "_blank") } }); }
+            finally { sol.set(false); }
+          }} className="mt-2 inline-flex min-h-11 w-full items-center justify-center rounded-full border px-5 text-sm hover:border-ink disabled:opacity-40">{sol.busy ? "Requesting…" : "Get devnet SOL for fees"}</button>
         </Card>
       </div>
       <section className="mt-8 grid gap-4">

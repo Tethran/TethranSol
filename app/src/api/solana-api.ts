@@ -44,6 +44,7 @@ import { demoKeypair, type Via } from "./wallet";
 import { badgeScore } from "@market";
 import { demoAction, enterDemo, isDemoActive, readDemo } from "@/solana/demo";
 import { invoiceNumber } from "@/lib/program";
+import { contractShareUrl } from "@/solana/share";
 
 export const PROVIDER_ID = "prov-demo";
 export const EARNINGS_ID = "tethran_earnings";
@@ -134,7 +135,7 @@ function invoiceFrom(c: StoredContract, m: StoredMilestone, paid: boolean): Invo
     fee: Number((m.amountUsd * 0.05).toFixed(2)),
     feePaidBy: "provider",
     status: paid ? "Paid" : "Unpaid",
-    payLink: `/pay/${m.invoiceId}`,
+    payLink: contractShareUrl(c),
     issuedAt: c.createdAt.slice(0, 10),
     provider: c.providerName,
     client: c.clientName,
@@ -171,6 +172,21 @@ export const api = {
     }
     if (hit.milestone.disputeReason) row.disputeReason = hit.milestone.disputeReason;
     if (hit.milestone.aiArbiter) row.aiArbiter = hit.milestone.aiArbiter;
+    // A different browser (the client's, say) has no local delivery check: load the stored verdict by milestone id.
+    if (!row.deliveryCheck && acc && Number(acc.deliveredAt ?? 0) > 0) {
+      try {
+        const v = await api.getVerdict(bytesToHex(hit.milestone.milestoneId)) as null | { hash?: string; checks?: import("./types").DeliveryCheck["checks"]; agentMode?: string; at?: string; confidence?: number; outcome?: string; summary?: string; sources?: import("./types").DeliveryCheck["sources"]; error?: string };
+        if (v && (v.checks?.length ?? 0) > 0) {
+          row.deliveryCheck = {
+            checks: v.checks ?? [], agentMode: v.agentMode ?? null, error: v.error ?? null, at: v.at ?? "",
+            ...(v.hash ? { hash: v.hash } : {}), ...(v.confidence != null ? { confidence: v.confidence } : {}),
+            ...(v.outcome ? { outcome: v.outcome } : {}), ...(v.summary ? { summary: v.summary } : {}),
+            ...(v.sources && v.sources.length ? { sources: v.sources } : {}),
+          };
+        }
+      } catch { /* verdict document is optional; the hash is on-chain */ }
+    }
+    row.parties = { client: hit.contract.client, provider: hit.contract.provider, arbiter: hit.contract.arbiter };
     return {
       milestone: row,
       contract: screenContract(hit.contract, new Map([[hit.milestone.id, st]])),
@@ -589,6 +605,11 @@ export const api = {
     return explorerAccount(addr, cfg.cluster, cfg.rpcUrl);
   },
 
+  contractShareLink: async (id: string) => {
+    const hit = findMilestone(id);
+    if (!hit) throw new ApiError("NOT_FOUND", "Milestone not found.");
+    return contractShareUrl(hit.contract);
+  },
   payActionLinks: (id: string) => {
     const hit = findMilestone(id);
     if (!hit) throw new ApiError("NOT_FOUND", "Milestone not found.");
