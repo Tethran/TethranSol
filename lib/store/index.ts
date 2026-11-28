@@ -1,5 +1,6 @@
 import { loadRootEnv } from "./load-env";
 import { jsonStore } from "./json";
+import { blobConfigured, withBlobVerdicts } from "./blob";
 import { DEMO_LISTINGS } from "./seed";
 import type { StoreAdapter } from "./types";
 
@@ -11,7 +12,8 @@ export { badgeScore, type ReputationStats, type ReputationBadge } from "./reputa
 
 export function activeStore() {
   loadRootEnv();
-  return jsonStore();
+  const base = jsonStore();
+  return blobConfigured() ? withBlobVerdicts(base) : base;
 }
 
 let seeded = false;
