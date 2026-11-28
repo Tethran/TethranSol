@@ -17,7 +17,7 @@ export const Route = createFileRoute("/verdict/$hash")({
 export function VerdictPage() {
   const { hash } = Route.useParams();
   const [row, setRow] = useState<{ hash: string; milestoneId: string; payload: Record<string, unknown>; createdAt: string } | null | undefined>(undefined);
-  useEffect(() => { api.getVerdict(hash).then(setRow); }, [hash]);
+  useEffect(() => { api.getVerdict(hash, "hash").then(setRow); }, [hash]);
   const v = row?.payload;
   return (
     <main className="min-h-screen bg-background px-4 py-6">

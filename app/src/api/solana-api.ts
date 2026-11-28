@@ -176,7 +176,7 @@ export const api = {
     if (!row.deliveryCheck && acc && Number(acc.deliveredAt ?? 0) > 0) {
       try {
         type VerdictDoc = { githubUrl?: string; liveUrl?: string; notes?: string; hash?: string; checks?: import("./types").DeliveryCheck["checks"]; agentMode?: string; at?: string; confidence?: number; outcome?: string; summary?: string; sources?: import("./types").DeliveryCheck["sources"]; error?: string };
-        const stored = await api.getVerdict(bytesToHex(hit.milestone.milestoneId)) as null | { hash?: string; payload?: VerdictDoc | string };
+        const stored = await api.getVerdict(bytesToHex(hit.milestone.milestoneId), "milestone") as null | { hash?: string; payload?: VerdictDoc | string };
         const raw = stored?.payload;
         const doc: VerdictDoc | null = typeof raw === "string" ? (JSON.parse(raw) as VerdictDoc) : raw ?? null;
         const v = doc ? { ...doc, hash: doc.hash ?? stored?.hash } : null;
@@ -839,10 +839,8 @@ export const api = {
     return res.json() as Promise<{ configured: boolean; publicKey: string | null; minConfidence: number }>;
   },
 
-  getVerdict: async (milestoneOrHash: string) => {
-    const q = milestoneOrHash.length === 64 && /^[0-9a-fA-F]+$/.test(milestoneOrHash)
-      ? `hash=${milestoneOrHash}`
-      : `milestone=${encodeURIComponent(milestoneOrHash)}`;
+  getVerdict: async (idOrHash: string, by: "milestone" | "hash" = "milestone") => {
+    const q = `${by}=${encodeURIComponent(idOrHash)}`;
     const res = await fetch(`/api/delivery/verdict?${q}`);
     if (res.status === 404) return null;
     if (!res.ok) throw new ApiError("VERDICT", "Could not load the verdict");
