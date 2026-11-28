@@ -41,12 +41,17 @@ function ReceiptPage() {
         : (
           <>
             <h1 className="display-section mt-12"><span className="weight-light">Invoice</span> receipt.</h1>
+            {r.disputed ? (
+              <p data-testid="disputed-badge" className="mt-4 inline-flex items-center rounded-full border border-danger/40 bg-danger/10 px-3 py-1 text-sm font-medium">Disputed, settled 2-of-3</p>
+            ) : null}
             <Ticket className="mt-8"
               main={
                 <div>
                   <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted-foreground">Invoice {r.tokenId && r.tokenId !== "PDA" ? r.tokenId : invoiceNumber(r.milestoneHex, r.tokenId)}</p>
                   <p className="mt-4 text-2xl font-medium">{r.milestoneTitle}</p>
+                  {r.disputed ? <p data-testid="disputed-badge-ticket" className="mt-3 inline-flex items-center rounded-full border border-danger/40 bg-danger/10 px-3 py-1 text-xs font-medium">Disputed, settled 2-of-3</p> : null}
                   <p className="mt-6 font-display text-6xl font-semibold tracking-[-0.05em]">{usd(r.amount)}</p>
+                  <p className="mt-2 text-sm text-muted-foreground" data-testid="receipt-breakdown">Gross {usd(r.amount)} · Fee {usd(r.platformFee ?? 0)} · Net {usd(r.net ?? (r.amount - (r.platformFee ?? 0)))}</p>
                   <p className="mt-1 text-sm text-muted-foreground">{r.timestamp ? new Date(r.timestamp).toLocaleString() : r.date} · {r.network}</p>
                   {(r.provider || r.holder || r.client) && (
                     <p className="mt-4 text-sm text-muted-foreground">

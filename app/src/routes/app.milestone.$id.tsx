@@ -16,6 +16,7 @@ import { SharePayLink } from "@/components/app/SharePayLink";
 import { TxLink } from "@/components/app/TxLink";
 import { cn } from "@/lib/utils";
 import { isDemoActive, readDemo } from "@/solana/demo";
+import { friendlyOnchainMessage } from "@/lib/onchain-error";
 
 export const Route = createFileRoute("/app/milestone/$id")({
   head: () => ({ meta: [{ title: "Milestone — Tethran" }, { name: "description", content: "Timeline, evidence, approval or dispute." }] }),
@@ -50,18 +51,27 @@ function Countdown({ until }: { until: string }) {
   return <span className="font-mono tabular-nums">{String(Math.floor(s / 3600)).padStart(2, "0")}:{String(Math.floor((s % 3600) / 60)).padStart(2, "0")}:{String(s % 60).padStart(2, "0")}</span>;
 }
 
+function voteText(v: boolean | null | undefined) {
+  if (v === true) return "Release to freelancer";
+  if (v === false) return "Refund the client";
+  return "Waiting";
+}
+
 function MilestonePage() {
   const { id } = Route.useParams();
   const q = useApi(["milestone", id], () => api.getMilestone(id), LIVE);
   const [busy, setBusy] = useState(false);
+  const [acting, setActing] = useState<string | null>(null);
   const [note, setNote] = useState("");
   const [githubUrl, setGithubUrl] = useState("");
   const [liveUrl, setLiveUrl] = useState("");
   const [files, setFiles] = useState<File[]>([]);
+  const [disputeReason, setDisputeReason] = useState("");
   const demo = useDemoSigner();
-  const run = async (fn: () => Promise<unknown>, ok: string) => {
+  const run = async (fn: () => Promise<unknown>, ok: string, action?: string) => {
     setBusy(true);
-    try { await fn(); toast.success(ok); await q.refetch(); } catch (e) { toast.error((e as ApiError).message); } finally { setBusy(false); }
+    setActing(action ?? null);
+    try { await fn(); toast.success(ok); await q.refetch(); } catch (e) { toast.error(friendlyOnchainMessage((e as ApiError).message)); } finally { setBusy(false); setActing(null); }
   };
   return (
     <Async q={q} rows={3} empty={<EmptyBlock title="This milestone doesn't exist." />}>
@@ -149,12 +159,15 @@ function MilestonePage() {
                     if (!note.trim() && !githubUrl.trim() && !liveUrl.trim() && files.length === 0) return;
                     run(() => api.submitDelivery(m.id, { notes: note.trim(), githubUrl: githubUrl.trim(), liveUrl: liveUrl.trim(), files }), "Delivery submitted. The AI checked it against the criteria (or marked AI unavailable).").then(() => { setNote(""); setGithubUrl(""); setLiveUrl(""); setFiles([]); });
                   }}>
-                    <input aria-label="GitHub PR or repo" type="url" inputMode="url" value={githubUrl} onChange={(e) => setGithubUrl(e.target.value)} placeholder="GitHub PR or repo URL" className="h-11 rounded-[var(--radius-input)] border bg-background px-3 text-sm" />
-                    <input aria-label="Live URL" type="url" inputMode="url" value={liveUrl} onChange={(e) => setLiveUrl(e.target.value)} placeholder="Live site, docs or PDF URL (optional)" className="h-11 rounded-[var(--radius-input)] border bg-background px-3 text-sm" />
-                    <textarea aria-label="Delivery note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Notes (optional)" className="min-h-24 rounded-[var(--radius-input)] border bg-background p-3 text-sm" />
-                    <label className="grid gap-1 text-sm">
+                    <label htmlFor="evidence-github" className="text-sm text-muted-foreground">GitHub PR or repo</label>
+                    <input id="evidence-github" name="githubUrl" aria-label="GitHub PR or repo" type="url" inputMode="url" autoComplete="off" value={githubUrl} onChange={(e) => setGithubUrl(e.target.value)} placeholder="GitHub PR or repo URL" className="h-11 rounded-[var(--radius-input)] border bg-background px-3 text-sm" />
+                    <label htmlFor="evidence-live" className="text-sm text-muted-foreground">Live site, docs or PDF</label>
+                    <input id="evidence-live" name="liveUrl" aria-label="Live URL" type="url" inputMode="url" autoComplete="off" value={liveUrl} onChange={(e) => setLiveUrl(e.target.value)} placeholder="Live site, docs or PDF URL (optional)" className="h-11 rounded-[var(--radius-input)] border bg-background px-3 text-sm" />
+                    <label htmlFor="evidence-notes" className="text-sm text-muted-foreground">Notes (optional)</label>
+                    <textarea id="evidence-notes" name="notes" aria-label="Delivery note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Notes (optional)" className="min-h-24 rounded-[var(--radius-input)] border bg-background p-3 text-sm" />
+                    <label htmlFor="evidence-files" className="grid gap-1 text-sm">
                       <span className="text-muted-foreground">Files (optional): up to 5, 10 MB each; txt, md, csv, json, pdf, png, jpg, webp, gif, zip</span>
-                      <input aria-label="Delivery files" type="file" multiple accept={ACCEPT} onChange={(e) => {
+                      <input id="evidence-files" name="files" aria-label="Delivery files" type="file" multiple accept={ACCEPT} onChange={(e) => {
                         const picked = Array.from(e.target.files ?? []);
                         const bad = picked.find((f) => f.size > 10 * 1024 * 1024);
                         if (picked.length > 5) { toast.error("At most 5 files."); e.target.value = ""; return; }
@@ -241,41 +254,77 @@ function MilestonePage() {
                 </Card>
               )}
               {!m.live && <Card><p className="text-sm">Not funded yet. Share the invoice or a Blink pay link so the client can fund escrow from a Solana wallet.</p><div className="mt-3"><SharePayLink milestoneId={m.id} compact /></div></Card>}
-              {st === "Disputed" && (
-                <Card>
-                  <h2 className="text-xl">AI arbiter</h2>
-                  <p className="mt-1 text-sm text-muted-foreground">If this milestone&apos;s arbiter is the server-held AI key and the verdict confidence is high enough, the AI can cast the arbiter vote. You can still vote as a human instead.</p>
-                  <button data-testid="ask-ai-arbiter" disabled={busy} onClick={() => run(() => api.requestAiArbiter(m.id), "AI arbiter vote submitted.")} className="mt-3 min-h-11 rounded-full border px-5 text-sm hover:border-ink disabled:opacity-40">Ask the AI arbiter to vote</button>
-                </Card>
-              )}
-              {st === "Disputed" && (
-                <Card>
-                  <h2 className="text-xl">{isDemoActive() && readDemo().role === "provider" ? "Freelancer's vote" : isDemoActive() && readDemo().role === "arbiter" ? "Arbiter's vote" : "Client's vote"}</h2>
-                  <p className="mt-1 text-sm text-muted-foreground">Two of client, provider and arbiter decide on-chain.{isDemoActive() ? " The DEMO role switcher picks whose key signs." : " The client's connected wallet signs this vote."}</p>
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    {isDemoActive() && readDemo().role === "arbiter" ? (
-                      <>
-                        <button data-testid="arbiter-vote-release" disabled={busy} onClick={() => run(() => api.arbiterVote(m.id, true), "Arbiter vote recorded.")} className="min-h-11 rounded-full bg-ink px-5 text-sm text-on-dark disabled:opacity-40">Release to provider</button>
-                        <button data-testid="arbiter-vote-refund" disabled={busy} onClick={() => run(() => api.arbiterVote(m.id, false), "Arbiter vote recorded.")} className="min-h-11 rounded-full border px-5 text-sm hover:border-danger disabled:opacity-40">Refund client</button>
-                      </>
-                    ) : isDemoActive() && readDemo().role === "provider" ? (
-                      <>
-                        <button data-testid="provider-vote-release" disabled={busy} onClick={() => run(() => api.providerVote(m.id, true), "Freelancer vote recorded.")} className="min-h-11 rounded-full bg-ink px-5 text-sm text-on-dark disabled:opacity-40">Release to me</button>
-                        <button data-testid="provider-vote-refund" disabled={busy} onClick={() => run(() => api.providerVote(m.id, false), "Freelancer vote recorded.")} className="min-h-11 rounded-full border px-5 text-sm hover:border-danger disabled:opacity-40">Refund the client</button>
-                      </>
-                    ) : (
-                      <>
-                        <button data-testid="client-vote-release" disabled={busy} onClick={() => run(() => api.clientVote(m.id, true), "Your vote is recorded.")} className="min-h-11 rounded-full bg-ink px-5 text-sm text-on-dark disabled:opacity-40">Release to provider</button>
-                        <button data-testid="client-vote-refund" disabled={busy} onClick={() => run(() => api.clientVote(m.id, false), "Your vote is recorded.")} className="min-h-11 rounded-full border px-5 text-sm hover:border-danger disabled:opacity-40">Refund me</button>
-                      </>
+              {(st === "Disputed" || m.disputed || (m.votes && (m.votes.client != null || m.votes.provider != null || m.votes.arbiter != null))) && (() => {
+                const votes = m.votes ?? { client: null, provider: null, arbiter: null };
+                const ai = m.aiArbiter;
+                const arbiterVote = votes.arbiter != null ? votes.arbiter : (ai ? ai.releaseToProvider : null);
+                const aiVoted = arbiterVote != null;
+                const releaseCount = [votes.client, votes.provider, arbiterVote].filter((v) => v === true).length;
+                const refundCount = [votes.client, votes.provider, arbiterVote].filter((v) => v === false).length;
+                const settled = releaseCount >= 2 || refundCount >= 2;
+                const tally = settled
+                  ? (releaseCount >= 2 ? "Settled 2-of-3: release to the freelancer" : "Settled 2-of-3: refund the client")
+                  : `${releaseCount + refundCount} of 3 votes in`;
+                const reasoning = ai?.summary || m.deliveryCheck?.summary;
+                const confidence = ai?.confidence ?? m.deliveryCheck?.confidence;
+                const role = isDemoActive() ? readDemo().role : "client";
+                const myVote = role === "provider" ? votes.provider : role === "arbiter" ? votes.arbiter : votes.client;
+                const already = myVote != null;
+                return (
+                  <Card data-testid="dispute-panel">
+                    <h2 className="text-xl">Dispute</h2>
+                    <p className="mt-1 text-sm text-muted-foreground">Two of client, freelancer and AI arbiter decide on-chain.{isDemoActive() ? " The DEMO role switcher picks whose key signs." : ""}</p>
+                    {m.disputeReason ? <p className="mt-3 text-sm" data-testid="dispute-reason"><span className="font-medium">Reason: </span>{m.disputeReason}</p> : null}
+                    <p className="mt-3 text-sm font-medium" data-testid="vote-tally">{tally}</p>
+                    <ul className="mt-2 grid gap-1 text-sm" data-testid="vote-list">
+                      <li>Client: {voteText(votes.client)}</li>
+                      <li>Freelancer: {voteText(votes.provider)}</li>
+                      <li>AI arbiter: {voteText(arbiterVote)}</li>
+                    </ul>
+                    {aiVoted && (
+                      <div className="mt-4 rounded-[var(--radius-input)] border p-3" data-testid="ai-arbiter-vote">
+                        <p className="text-sm font-medium">AI arbiter voted to {arbiterVote ? "release to the freelancer" : "refund the client"}</p>
+                        {confidence != null && <p className="mt-1 text-sm text-muted-foreground">Confidence {Math.round(Number(confidence) * 100)}%</p>}
+                        {reasoning && <p className="mt-2 text-sm whitespace-pre-line">{reasoning}</p>}
+                      </div>
                     )}
-                  </div>
-                </Card>
-              )}
+                    {m.live && st === "Disputed" && (
+                      <button data-testid="ask-ai-arbiter" disabled={busy || aiVoted} onClick={() => run(() => api.requestAiArbiter(m.id), "AI arbiter vote submitted.", "ai-arbiter")} className="mt-3 min-h-11 rounded-full border px-5 text-sm hover:border-ink disabled:opacity-40">
+                        {aiVoted ? "AI arbiter has voted" : acting === "ai-arbiter" ? "Asking the AI arbiter…" : "Ask the AI arbiter to vote"}
+                      </button>
+                    )}
+                    {m.live && st === "Disputed" && already && (
+                      <p className="mt-3 text-sm">Your vote is in: {voteText(myVote)}</p>
+                    )}
+                    {m.live && st === "Disputed" && !already && (
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        {isDemoActive() && readDemo().role === "arbiter" ? (
+                          <>
+                            <button data-testid="arbiter-vote-release" disabled={busy} onClick={() => run(() => api.arbiterVote(m.id, true), "Arbiter vote recorded.")} className="min-h-11 rounded-full bg-ink px-5 text-sm text-on-dark disabled:opacity-40">Release to provider</button>
+                            <button data-testid="arbiter-vote-refund" disabled={busy} onClick={() => run(() => api.arbiterVote(m.id, false), "Arbiter vote recorded.")} className="min-h-11 rounded-full border px-5 text-sm hover:border-danger disabled:opacity-40">Refund client</button>
+                          </>
+                        ) : isDemoActive() && readDemo().role === "provider" ? (
+                          <>
+                            <button data-testid="provider-vote-release" disabled={busy} onClick={() => run(() => api.providerVote(m.id, true), "Freelancer vote recorded.")} className="min-h-11 rounded-full bg-ink px-5 text-sm text-on-dark disabled:opacity-40">Release to me</button>
+                            <button data-testid="provider-vote-refund" disabled={busy} onClick={() => run(() => api.providerVote(m.id, false), "Freelancer vote recorded.")} className="min-h-11 rounded-full border px-5 text-sm hover:border-danger disabled:opacity-40">Refund the client</button>
+                          </>
+                        ) : (
+                          <>
+                            <button data-testid="client-vote-release" disabled={busy} onClick={() => run(() => api.clientVote(m.id, true), "Your vote is recorded.")} className="min-h-11 rounded-full bg-ink px-5 text-sm text-on-dark disabled:opacity-40">Release to provider</button>
+                            <button data-testid="client-vote-refund" disabled={busy} onClick={() => run(() => api.clientVote(m.id, false), "Your vote is recorded.")} className="min-h-11 rounded-full border px-5 text-sm hover:border-danger disabled:opacity-40">Refund me</button>
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </Card>
+                );
+              })()}
               {m.live && (st === "In review" || st === "Funded") && (
                 <div className="grid gap-2">
                   <PillButton data-testid="approve-work" variant="ink" size="lg" className="justify-between" disabled={busy} onClick={() => run(() => api.setMilestoneStatus(m.id, "Approved"), "Work approved on-chain by the client's wallet.")}>Approve work</PillButton>
-                  <button data-testid="open-dispute" disabled={busy} onClick={() => run(() => api.setMilestoneStatus(m.id, "Disputed"), "Dispute opened. Two of three parties decide.")} className="min-h-11 rounded-full border text-sm hover:border-danger hover:text-danger">Open a dispute</button>
+                  <label htmlFor="dispute-reason" className="mt-2 text-sm text-muted-foreground">Reason for the dispute (optional)</label>
+                  <textarea id="dispute-reason" name="disputeReason" aria-label="Reason for the dispute" value={disputeReason} onChange={(e) => setDisputeReason(e.target.value)} placeholder="Why are you opening a dispute? (optional)" className="min-h-20 rounded-[var(--radius-input)] border bg-background p-3 text-sm" />
+                  <button data-testid="open-dispute" disabled={busy} onClick={() => run(() => api.setMilestoneStatus(m.id, "Disputed", { reason: disputeReason }), "Dispute opened. Two of three parties decide.", "dispute")} className="min-h-11 rounded-full border text-sm hover:border-danger hover:text-danger">{acting === "dispute" ? "Opening dispute…" : "Open a dispute"}</button>
                   <p className="text-center text-xs text-muted-foreground">Signed by the client's wallet. Disputes are possible only before approval.</p>
                 </div>
               )}

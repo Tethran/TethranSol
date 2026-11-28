@@ -23,6 +23,7 @@ import {
   usdToBase,
 } from "@escrow";
 import { jsonError, jsonOk, loadRootEnv, readJson } from "@store";
+import { friendlyOnchainMessage, isAlreadyVoted } from "@/lib/onchain-error";
 
 const HEAVY = new Set(["mint", "fund", "cashout", "release"]);
 
@@ -152,7 +153,8 @@ export const Route = createFileRoute("/api/demo/action")({
             action,
           });
         } catch (e) {
-          return jsonError((e as Error).message, 500);
+          const raw = (e as Error).message;
+          return jsonError(friendlyOnchainMessage(raw), isAlreadyVoted(raw) ? 409 : 500);
         }
       },
     },

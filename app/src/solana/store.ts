@@ -19,6 +19,8 @@ export interface StoredMilestone {
   deliveryCheck?: import("@/api/types").DeliveryCheck;
   verdictHash?: string;
   submitTx?: string;
+  disputeReason?: string;
+  aiArbiter?: import("@/api/types").AiArbiterVote;
 }
 
 export interface StoredContract {

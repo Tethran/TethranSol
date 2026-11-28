@@ -15,6 +15,7 @@ import {
   nodeWallet,
 } from "@escrow";
 import { jsonError, jsonOk, loadRootEnv, readJson, readyStore } from "@store";
+import { friendlyOnchainMessage, isAlreadyVoted } from "@/lib/onchain-error";
 
 export const Route = createFileRoute("/api/delivery/arbitrate")({
   server: {
@@ -22,9 +23,10 @@ export const Route = createFileRoute("/api/delivery/arbitrate")({
       POST: async ({ request }) => {
         try {
           loadRootEnv();
-          const body = await readJson<{ milestoneId?: string }>(request);
+          const body = await readJson<{ milestoneId?: string; reason?: string }>(request);
           const milestoneId = String(body.milestoneId ?? "").trim();
           if (!isMilestoneHex(milestoneId)) return jsonError("milestoneId must be the 32-byte hex id");
+          const reason = String(body.reason ?? "").trim();
           const kp = loadAiArbiter();
           if (!kp) return jsonError("AI arbiter is not configured (set AI_ARBITER_SECRET or AI_ARBITER_KEYPAIR)", 503);
 
@@ -61,9 +63,12 @@ export const Route = createFileRoute("/api/delivery/arbitrate")({
             arbiter: aiArbiterPublicKey(),
             confidence: verdict.confidence,
             outcome: verdict.outcome,
+            summary: verdict.summary,
+            ...(reason ? { reason } : {}),
           });
         } catch (e) {
-          return jsonError((e as Error).message, 500);
+          const raw = (e as Error).message;
+          return jsonError(friendlyOnchainMessage(raw), isAlreadyVoted(raw) ? 409 : 500);
         }
       },
     },

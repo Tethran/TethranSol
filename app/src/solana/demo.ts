@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { friendlyOnchainMessage, isAlreadyVoted } from "@/lib/onchain-error";
+import { ApiError } from "@/api/http";
 
 export type DemoRole = "client" | "provider" | "arbiter";
 
@@ -105,6 +107,9 @@ export async function demoAction(body: Record<string, unknown>): Promise<{ tx: s
     body: JSON.stringify(body),
   });
   const json = (await res.json()) as { tx?: string; explorer?: string; action?: string; role?: string; error?: string };
-  if (!res.ok || !json.tx) throw new Error(json.error ?? `Demo action failed (${res.status})`);
+  if (!res.ok || !json.tx) {
+    const raw = json.error ?? `Demo action failed (${res.status})`;
+    throw new ApiError(isAlreadyVoted(raw) ? "ALREADY_VOTED" : "DEMO_ACTION", friendlyOnchainMessage(raw), res.status);
+  }
   return { tx: json.tx, explorer: json.explorer ?? "", action: json.action ?? "", role: json.role ?? "" };
 }

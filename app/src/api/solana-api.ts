@@ -31,6 +31,7 @@ import {
 import { buildPayActionUrl, dialToUrl } from "@actions";
 import { activeOffRampProvider, findBank, isNuban, type CashOutQuote } from "@offramp";
 import { ApiError } from "./http";
+import { friendlyOnchainMessage, isAlreadyVoted } from "@/lib/onchain-error";
 import type {
   ApprovalItem, AuditEntry, Contract, Country, Dispute, IdentityHold, Invoice, Limits, Milestone,
   MilestoneStatus, Earnings, Proposal, Receipt, ReconRow, WalletActivity, WalletReview,
@@ -86,7 +87,7 @@ function screenMilestone(c: StoredContract, m: StoredMilestone, onchainState: Mi
   };
   if (m.releaseTx) {
     row.payouts = [
-      { to: c.providerName, amount: Number((m.amountUsd * 95).toFixed(2)), rail: "usdc", simulated: false, tx: m.releaseTx, status: "confirmed" },
+      { to: c.providerName, amount: Number((m.amountUsd * 0.95).toFixed(2)), rail: "usdc", simulated: false, tx: m.releaseTx, status: "confirmed" },
       { to: "Tethran earnings (5%)", amount: Number((m.amountUsd * 0.05).toFixed(2)), rail: "usdc", simulated: false, tx: m.releaseTx, status: "confirmed", platformFee: true },
     ];
   }
@@ -159,6 +160,16 @@ export const api = {
     const st = chainStatus(acc?.state ?? null, acc?.deliveredAt ?? null);
     const row = screenMilestone(hit.contract, hit.milestone, st);
     if (hit.milestone.deliveryCheck) row.deliveryCheck = hit.milestone.deliveryCheck;
+    row.disputed = Boolean(acc?.disputed) || st === "Disputed";
+    if (acc) {
+      row.votes = {
+        client: acc.clientVote == null ? null : Boolean(acc.clientVote),
+        provider: acc.providerVote == null ? null : Boolean(acc.providerVote),
+        arbiter: acc.arbiterVote == null ? null : Boolean(acc.arbiterVote),
+      };
+    }
+    if (hit.milestone.disputeReason) row.disputeReason = hit.milestone.disputeReason;
+    if (hit.milestone.aiArbiter) row.aiArbiter = hit.milestone.aiArbiter;
     return {
       milestone: row,
       contract: screenContract(hit.contract, new Map([[hit.milestone.id, st]])),
@@ -167,7 +178,7 @@ export const api = {
     };
   },
 
-  setMilestoneStatus: async (id: string, status: MilestoneStatus) => {
+  setMilestoneStatus: async (id: string, status: MilestoneStatus, opts?: { reason?: string }) => {
     const hit = findMilestone(id);
     if (!hit) throw new ApiError("NOT_FOUND", "Milestone not found.");
     const hex = bytesToHex(hit.milestone.milestoneId);
@@ -180,7 +191,8 @@ export const api = {
       if (status === "Disputed") {
         const role = readDemo().role === "provider" ? "provider" : "client";
         const r = await demoAction({ action: "dispute", role, milestoneId: hex });
-        patchMilestone(id, { disputeTx: r.tx });
+        const reason = (opts?.reason ?? "").trim();
+        patchMilestone(id, { disputeTx: r.tx, ...(reason ? { disputeReason: reason } : {}) });
         return { tx: r.tx, explorer: r.explorer };
       }
       throw new ApiError("UNSUPPORTED", "Only approve or dispute can be done here.");
@@ -196,7 +208,8 @@ export const api = {
     }
     if (status === "Disputed") {
       const sig = await onchainDispute(session.program, wallet.publicKey, hit.milestone.milestoneId);
-      patchMilestone(id, { disputeTx: sig });
+      const reason = (opts?.reason ?? "").trim();
+      patchMilestone(id, { disputeTx: sig, ...(reason ? { disputeReason: reason } : {}) });
       return { tx: sig, explorer: explorerTx(sig, session.cfg.cluster, session.cfg.rpcUrl) };
     }
     throw new ApiError("UNSUPPORTED", "Only approve or dispute can be done here.");
@@ -754,14 +767,36 @@ export const api = {
   requestAiArbiter: async (id: string) => {
     const hit = findMilestone(id);
     if (!hit) throw new ApiError("NOT_FOUND", "Milestone not found.");
+    const reason = (hit.milestone.disputeReason ?? "").trim();
     const res = await fetch("/api/delivery/arbitrate", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ milestoneId: bytesToHex(hit.milestone.milestoneId) }),
+      body: JSON.stringify({
+        milestoneId: bytesToHex(hit.milestone.milestoneId),
+        ...(reason ? { reason } : {}),
+      }),
     });
-    const json = (await res.json()) as { error?: string; tx?: string };
-    if (!res.ok) throw new ApiError("AI_ARBITER", json.error ?? "AI arbiter declined to vote");
-    return json;
+    const json = (await res.json()) as {
+      error?: string; tx?: string; releaseToProvider?: boolean; confidence?: number;
+      outcome?: string; summary?: string; reason?: string;
+    };
+    if (!res.ok) {
+      throw new ApiError(
+        isAlreadyVoted(json.error) ? "ALREADY_VOTED" : "AI_ARBITER",
+        friendlyOnchainMessage(json.error ?? "AI arbiter declined to vote"),
+        res.status,
+      );
+    }
+    const summary = json.summary || hit.milestone.deliveryCheck?.summary || "";
+    const aiArbiter = {
+      releaseToProvider: Boolean(json.releaseToProvider),
+      ...(json.confidence != null ? { confidence: json.confidence } : {}),
+      ...(json.outcome ? { outcome: json.outcome } : {}),
+      ...(summary ? { summary } : {}),
+      ...(json.tx ? { tx: json.tx } : {}),
+    };
+    patchMilestone(id, { aiArbiter });
+    return { ...json, aiArbiter };
   },
 
   fetchAiArbiter: async () => {
@@ -900,6 +935,7 @@ export const api = {
 };
 
 async function vote(milestoneId: string, releaseToProvider: boolean, via: Via, as: "client" | "arbiter" | "provider") {
+  try {
   const hit = findMilestone(milestoneId);
   if (!hit) throw new ApiError("NOT_FOUND", "Milestone not found.");
   if (isDemoActive()) {
@@ -932,6 +968,11 @@ async function vote(milestoneId: string, releaseToProvider: boolean, via: Via, a
   const decided = st === "Approved" || st === "Refunded" || st === "Paid out";
   const outcome = st === "Refunded" ? "refund" : decided ? "release" : "";
   return { tx: sig, explorer: explorerTx(sig, session.cfg.cluster, session.cfg.rpcUrl), decided, outcome };
+  } catch (e) {
+    if (e instanceof ApiError) throw e;
+    const raw = e instanceof Error ? e.message : String(e);
+    throw new ApiError(isAlreadyVoted(raw) ? "ALREADY_VOTED" : "VOTE", friendlyOnchainMessage(raw));
+  }
 }
 
 function networkLabel(cluster: string): string {

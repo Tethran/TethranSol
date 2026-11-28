@@ -25,6 +25,22 @@ export interface Milestone {
   releaseTx?: string | null;
   /** Transfers out of the provider's vault for this milestone (each co-signed by the Policy Service). */
   payouts?: VaultPayout[];
+  /** True if a dispute was opened, including after later settlement. */
+  disputed?: boolean;
+  /** Optional reason entered when the dispute was opened (browser-stored). */
+  disputeReason?: string;
+  /** On-chain 2-of-3 votes. true = release to the freelancer, false = refund, null = not yet voted. */
+  votes?: { client: boolean | null; provider: boolean | null; arbiter: boolean | null };
+  /** Result of asking the AI arbiter to vote (persisted after a successful request). */
+  aiArbiter?: AiArbiterVote;
+}
+
+export interface AiArbiterVote {
+  releaseToProvider: boolean;
+  confidence?: number;
+  outcome?: string;
+  summary?: string;
+  tx?: string;
 }
 
 export interface VaultPayout {
